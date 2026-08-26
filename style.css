@@ -126,6 +126,21 @@ header { padding: 1rem 1.1rem 0.4rem; position: relative; z-index: 3; }
 .why b { color: var(--accent); }
 .spa { margin-top: 0.7rem; font-size: 0.82rem; color: var(--gold); border: 1px dashed var(--gold); border-radius: 8px; padding: 0.5rem 0.8rem; }
 .fine { font-size: 0.76rem; color: var(--ink-faint); line-height: 1.5; margin-top: 0.9rem; }
+.verdict { margin-top: 1.1rem; border-top: 1px solid var(--panel-edge); padding-top: 0.9rem; }
+.vhead { font-family: "IBM Plex Mono", monospace; font-size: 0.66rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-faint); margin-bottom: 0.55rem; line-height: 1.6; }
+.vbtns { display: flex; gap: 0.5rem; margin-bottom: 0.55rem; }
+.vbtns button { font-family: inherit; font-size: 0.85rem; font-weight: 600; border-radius: 999px; padding: 0.45rem 0.95rem; cursor: pointer; border: 1px solid var(--panel-edge); background: var(--chip); color: var(--ink-soft); }
+.vbtns button[data-v="right"] { border-color: var(--accent-deep); color: var(--accent); }
+.vbtns button[data-v="wrong"] { border-color: var(--warn); color: var(--warn); }
+#vnote { width: 100%; font-family: inherit; font-size: 0.85rem; background: var(--chip); border: 1px solid var(--panel-edge); border-radius: 8px; padding: 0.5rem 0.7rem; color: var(--ink); }
+#vnote::placeholder { color: var(--ink-faint); }
+.vlist { display: flex; flex-direction: column; gap: 0.35rem; margin-bottom: 0.7rem; }
+.vitem { font-size: 0.82rem; color: var(--ink-soft); background: var(--panel); border: 1px solid var(--panel-edge); border-radius: 8px; padding: 0.45rem 0.7rem; }
+.vitem b { margin-right: 0.4rem; }
+.vitem b.right { color: var(--accent); }
+.vitem b.wrong { color: var(--warn); }
+.vitem span { display: block; color: var(--ink-faint); font-size: 0.76rem; }
+#copyVerdicts { margin-bottom: 0.4rem; }
 
 #setup { position: fixed; inset: 0; background: var(--water-deep); display: none; z-index: 30; overflow-y: auto; }
 #setup.open { display: block; }

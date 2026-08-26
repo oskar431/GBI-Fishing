@@ -14,6 +14,14 @@ No AI at runtime, no black box. `src/data.js` is a curated library of ~18 real f
 
 **The spot library is the product.** Edit `data.js` ruthlessly — correct depths, tides, exposure calls from real experience; every fix makes the recommendations smarter. Rebuild with `python3 build.py`.
 
+## Confidence is earned, not asserted
+
+The app queries two independent global models (ECMWF and GFS via Open-Meteo) and compares their wind picture for each day. When they agree, "Solid pick" means something; when they diverge, every pick is capped at "Worth a shot — models disagree" and a note says to re-check in the evening. Best-effort: if the extra calls fail, the app just says less, never more.
+
+## The verdict loop
+
+After a trip, open the spot you fished and tap "Pick was right" or "Pick was wrong" (plus an optional one-line why). Verdicts live on the device, show in Settings, and "Copy verdicts" exports them as text to paste into a Claude session — wrong verdicts clustering on a spot mean its rules in `data.js` are wrong, and that's how they get fixed. This is deliberately not catch logging; it's quality control on the library.
+
 ## Honesty notes (what's approximate)
 
 - Tide curve is Open-Meteo's modelled sea level, not a LINZ gauge — timing good to ~minutes, fine for bite windows, not for navigation.
@@ -24,7 +32,8 @@ No AI at runtime, no black box. `src/data.js` is a curated library of ~18 real f
 
 ## Next (in order of value)
 
-1. A curation session: walk the spot library and correct it from real experience.
-2. Real LINZ coastline + DOC GPX boundaries.
-3. Bathymetry-derived candidate spots (NIWA Hauraki Gulf 20m grid → slope/rugosity analysis) to find unnamed structure.
-4. Only then: catch logging.
+1. A curation session: walk the spot library and correct it from real experience (feed in exported verdicts).
+2. Real protection boundaries: download DOC's three GPX files (doc.govt.nz → Hauraki Gulf marine protection maps) and hand them to Claude to replace the indicative circles.
+3. Bathymetry-derived candidate spots (NIWA Hauraki Gulf 20m grid → slope/rugosity analysis) to find unnamed structure — hand Claude the grid download and it becomes new spot entries.
+4. Real LINZ coastline geometry for the map.
+5. Only then: full catch logging.

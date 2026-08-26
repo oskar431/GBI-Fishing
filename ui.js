@@ -25,6 +25,36 @@ function saveProfile(p) {
   try { localStorage.setItem(PROFILE_KEY, JSON.stringify(p)); } catch {}
 }
 
+// ---------- verdicts: the 30-second feedback loop ----------
+// Not catch analytics. One tap after a trip: was the pick right?
+// Wrong verdicts clustering on a spot mean its encoding is wrong.
+const VERDICT_KEY = "aotea-verdicts-v1";
+let memVerdicts = [];
+function loadVerdicts() {
+  try { const raw = localStorage.getItem(VERDICT_KEY); if (raw) return JSON.parse(raw); } catch {}
+  return memVerdicts;
+}
+function saveVerdicts(v) {
+  memVerdicts = v;
+  try { localStorage.setItem(VERDICT_KEY, JSON.stringify(v)); } catch {}
+}
+function verdictDateKey() {
+  const d = new Date(); d.setDate(d.getDate() + state.dayOffset);
+  return d.toISOString().slice(0, 10);
+}
+function addVerdict(r, verdict, note) {
+  const v = loadVerdicts().filter(x => !(x.date === verdictDateKey() && x.spotId === r.spot.id));
+  v.push({ date: verdictDateKey(), spotId: r.spot.id, spot: r.spot.name,
+           species: r.speciesKey, verdict, note: (note || "").slice(0, 300) });
+  saveVerdicts(v);
+}
+function verdictExportText() {
+  const v = loadVerdicts();
+  if (!v.length) return "";
+  return "Aotea trip verdicts (paste this to Claude to tune the spot library):\n" +
+    v.map(x => `${x.date} · ${x.spot} · ${x.species} · ${x.verdict.toUpperCase()}${x.note ? " — " + x.note : ""}`).join("\n");
+}
+
 // ---------- compute ----------
 function computeDay() {
   const fc = state.forecast;
@@ -36,9 +66,12 @@ function computeDay() {
   const mid = hoursBySide.west[12] || hoursBySide.west[0];
   const sun = mid ? sunTimes(mid.t, -36.2, 175.4) : null;
   const p = state.profile;
+  const modelSplit = fc.agreement && fc.agreement[state.dayOffset] === "split";
   state.result = recommend(SPOTS, hoursBySide, extremes, sun, {
     species: state.species, launches: p.launches, comfort: p.comfort, dayOffset: state.dayOffset,
+    modelSplit,
   });
+  state.result.modelSplit = modelSplit;
   state.hoursBySide = hoursBySide;
 }
 
@@ -136,7 +169,8 @@ function renderMap() {
 function renderSheet() {
   const { picks, headline, launchNotes } = state.result;
   $("#headline").textContent = headline;
-  const notes = (launchNotes || []).map(n => `<span class="launchnote">${n}</span>`).join("");
+  let notes = (launchNotes || []).map(n => `<span class="launchnote">${n}</span>`).join("");
+  if (state.result.modelSplit) notes += `<span class="launchnote">Forecast models disagree for ${fmtDay(state.dayOffset)} — treat the windows loosely and re-check this evening</span>`;
   $("#conditions").innerHTML = `${conditionsLine()} ${modeBadge()}${notes}`;
   if (!picks.length) {
     let msg;
@@ -192,9 +226,26 @@ function openDetail(spotId) {
       ${spaNote}
       <div class="conf ${r.conf.startsWith("Solid") ? "good" : r.conf === "Marginal" ? "warn" : ""}">${r.conf}</div>
       <p class="fine">${r.spot.exposure.note}</p>
+      <div class="verdict" id="verdictBox">
+        <div class="vhead">Fished it? Thirty seconds makes the app smarter</div>
+        <div class="vbtns">
+          <button data-v="right">Pick was right</button>
+          <button data-v="wrong">Pick was wrong</button>
+        </div>
+        <input id="vnote" maxlength="300" placeholder="because… (optional, e.g. 'bite came on the ebb, not the flood')">
+      </div>
     </div>`;
   $("#detail").classList.add("open");
   $("#closeDetail").addEventListener("click", () => $("#detail").classList.remove("open"));
+  const existing = loadVerdicts().find(x => x.date === verdictDateKey() && x.spotId === r.spot.id);
+  if (existing) {
+    $("#verdictBox").innerHTML = `<div class="vhead">Logged: ${existing.verdict === "right" ? "pick was right" : "pick was wrong"}${existing.note ? " — " + existing.note : ""}</div>`;
+  } else {
+    document.querySelectorAll("#verdictBox [data-v]").forEach(btn => btn.addEventListener("click", () => {
+      addVerdict(r, btn.getAttribute("data-v"), $("#vnote").value);
+      $("#verdictBox").innerHTML = `<div class="vhead">Saved. Wrong verdicts that pile up on a spot get its rules fixed.</div>`;
+    }));
+  }
 }
 
 // ---------- chips ----------
@@ -245,6 +296,12 @@ function renderSetup(firstRun) {
         ${opt("comfort", "hardened", "Hardened", "the 605 can take more than most crews want to")}
       </div>
       <button id="saveSetup" class="primary">${firstRun ? "Show me where to fish" : "Save"}</button>
+      ${!firstRun && loadVerdicts().length ? `
+      <h3>Trip verdicts (${loadVerdicts().length})</h3>
+      <div class="vlist">${loadVerdicts().slice(-12).reverse().map(x =>
+        `<div class="vitem"><b class="${x.verdict}">${x.verdict === "right" ? "✓" : "✗"}</b> ${x.date} · ${x.spot} · ${x.species}${x.note ? `<span>${x.note}</span>` : ""}</div>`).join("")}
+      </div>
+      <button id="copyVerdicts" class="chip">Copy verdicts to share with Claude</button>` : ""}
       <p class="fine">Range isn't asked — the whole island is within an Extreme 605's legs. Advice, not gospel: this app reasons from forecasts and local knowledge, and it is not a navigation or safety tool. The skipper's judgement always wins.</p>
     </div>`;
   $("#setup").classList.add("open");
@@ -255,6 +312,12 @@ function renderSetup(firstRun) {
       inp.closest(".opt").classList.toggle("on", inp.checked);
     }
   }));
+  const cv = $("#copyVerdicts");
+  if (cv) cv.addEventListener("click", async () => {
+    const txt = verdictExportText();
+    try { await navigator.clipboard.writeText(txt); cv.textContent = "Copied — paste it to Claude"; }
+    catch { window.prompt("Copy this:", txt); }
+  });
   $("#saveSetup").addEventListener("click", () => {
     const val = (n) => document.querySelector(`input[name="${n}"]:checked`)?.value;
     let launches = [...document.querySelectorAll('input[name="launches"]:checked')].map(i => i.value);

@@ -295,6 +295,10 @@ function recommend(spots, hoursBySide, extremes, sun, opts) {
     }
     if (bestForSpot) results.push(bestForSpot);
   }
+  // when the two forecast models disagree, no pick gets to claim "solid"
+  if (opts.modelSplit) {
+    for (const r of results) if (r.conf.startsWith("Solid")) r.conf = "Worth a shot — models disagree";
+  }
   results.sort((a, b) => b.total - a.total);
   // geographic spread: don't return three picks from the same corner
   const picks = [];

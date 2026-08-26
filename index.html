@@ -137,6 +137,21 @@ header { padding: 1rem 1.1rem 0.4rem; position: relative; z-index: 3; }
 .why b { color: var(--accent); }
 .spa { margin-top: 0.7rem; font-size: 0.82rem; color: var(--gold); border: 1px dashed var(--gold); border-radius: 8px; padding: 0.5rem 0.8rem; }
 .fine { font-size: 0.76rem; color: var(--ink-faint); line-height: 1.5; margin-top: 0.9rem; }
+.verdict { margin-top: 1.1rem; border-top: 1px solid var(--panel-edge); padding-top: 0.9rem; }
+.vhead { font-family: "IBM Plex Mono", monospace; font-size: 0.66rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-faint); margin-bottom: 0.55rem; line-height: 1.6; }
+.vbtns { display: flex; gap: 0.5rem; margin-bottom: 0.55rem; }
+.vbtns button { font-family: inherit; font-size: 0.85rem; font-weight: 600; border-radius: 999px; padding: 0.45rem 0.95rem; cursor: pointer; border: 1px solid var(--panel-edge); background: var(--chip); color: var(--ink-soft); }
+.vbtns button[data-v="right"] { border-color: var(--accent-deep); color: var(--accent); }
+.vbtns button[data-v="wrong"] { border-color: var(--warn); color: var(--warn); }
+#vnote { width: 100%; font-family: inherit; font-size: 0.85rem; background: var(--chip); border: 1px solid var(--panel-edge); border-radius: 8px; padding: 0.5rem 0.7rem; color: var(--ink); }
+#vnote::placeholder { color: var(--ink-faint); }
+.vlist { display: flex; flex-direction: column; gap: 0.35rem; margin-bottom: 0.7rem; }
+.vitem { font-size: 0.82rem; color: var(--ink-soft); background: var(--panel); border: 1px solid var(--panel-edge); border-radius: 8px; padding: 0.45rem 0.7rem; }
+.vitem b { margin-right: 0.4rem; }
+.vitem b.right { color: var(--accent); }
+.vitem b.wrong { color: var(--warn); }
+.vitem span { display: block; color: var(--ink-faint); font-size: 0.76rem; }
+#copyVerdicts { margin-bottom: 0.4rem; }
 
 #setup { position: fixed; inset: 0; background: var(--water-deep); display: none; z-index: 30; overflow-y: auto; }
 #setup.open { display: block; }
@@ -1086,6 +1101,10 @@ function recommend(spots, hoursBySide, extremes, sun, opts) {
     }
     if (bestForSpot) results.push(bestForSpot);
   }
+  // when the two forecast models disagree, no pick gets to claim "solid"
+  if (opts.modelSplit) {
+    for (const r of results) if (r.conf.startsWith("Solid")) r.conf = "Worth a shot — models disagree";
+  }
   results.sort((a, b) => b.total - a.total);
   // geographic spread: don't return three picks from the same corner
   const picks = [];
@@ -1148,6 +1167,52 @@ function parseHourly(marine, wind) {
   return bySide;
 }
 
+function parseWindOnly(wind) {
+  const wArr = Array.isArray(wind) ? wind : [wind];
+  const bySide = {};
+  POINT_ORDER.forEach((side, i) => {
+    const w = wArr[i]?.hourly;
+    if (!w) return;
+    bySide[side] = w.time.map((t, j) => ({
+      t: new Date(t), windKn: w.wind_speed_10m?.[j] ?? 0, windDir: w.wind_direction_10m?.[j] ?? 0,
+    }));
+  });
+  return bySide;
+}
+
+// Two independent global models, same question. When they disagree
+// about the wind, "solid pick" would be a lie — so we check.
+function modelAgreement(ecmwf, gfs) {
+  const per = {};
+  for (let d = 0; d < 3; d++) {
+    let worstSpeed = 0, worstDir = 0, any = false;
+    for (const side of ["west", "east"]) {
+      const a = dayHours(ecmwf[side] || [], d), b = dayHours(gfs[side] || [], d);
+      const len = Math.min(a.length, b.length);
+      let sd = 0, dd = 0, c = 0;
+      for (let i = 0; i < len; i++) {
+        const hh = a[i].t.getHours();
+        if (hh < 6 || hh > 18) continue;
+        sd += Math.abs(a[i].windKn - b[i].windKn);
+        let delta = Math.abs(a[i].windDir - b[i].windDir);
+        if (delta > 180) delta = 360 - delta;
+        dd += delta; c++;
+      }
+      if (c) { worstSpeed = Math.max(worstSpeed, sd / c); worstDir = Math.max(worstDir, dd / c); any = true; }
+    }
+    per[d] = !any ? null : (worstSpeed > 4.5 || worstDir > 40 ? "split" : "agree");
+  }
+  return per;
+}
+
+function modelUrls() {
+  const lats = POINT_ORDER.map(k => SAMPLE_POINTS[k].lat).join(",");
+  const lons = POINT_ORDER.map(k => SAMPLE_POINTS[k].lon).join(",");
+  const base = `https://api.open-meteo.com/v1/forecast?latitude=${lats}&longitude=${lons}` +
+    `&hourly=wind_speed_10m,wind_direction_10m&wind_speed_unit=kn&timezone=Pacific%2FAuckland&forecast_days=3`;
+  return { ecmwf: base + "&models=ecmwf_ifs025", gfs: base + "&models=gfs_seamless" };
+}
+
 async function fetchLive() {
   const { marine, wind } = apiUrls();
   const [mRes, wRes] = await Promise.all([
@@ -1157,7 +1222,19 @@ async function fetchLive() {
   if (!mRes.ok || !wRes.ok) throw new Error("forecast fetch failed");
   const bySide = parseHourly(await mRes.json(), await wRes.json());
   if (!bySide.west || !bySide.west.some(h => h.seaLevel !== null)) throw new Error("no sea level data");
-  return { bySide, mode: "live", fetched: new Date() };
+  // model agreement is best-effort — its absence never blocks the answer
+  let agreement = null;
+  try {
+    const mu = modelUrls();
+    const [eRes, gRes] = await Promise.all([
+      fetch(mu.ecmwf, { signal: AbortSignal.timeout(10000) }),
+      fetch(mu.gfs, { signal: AbortSignal.timeout(10000) }),
+    ]);
+    if (eRes.ok && gRes.ok) {
+      agreement = modelAgreement(parseWindOnly(await eRes.json()), parseWindOnly(await gRes.json()));
+    }
+  } catch {}
+  return { bySide, agreement, mode: "live", fetched: new Date() };
 }
 
 // --- Sample day: deterministic, plausible late-winter pattern ---
@@ -1189,7 +1266,7 @@ function demoData() {
     return hours;
   };
   const bySide = {}; POINT_ORDER.forEach(s => bySide[s] = mk(s));
-  return { bySide, mode: "sample", fetched: new Date() };
+  return { bySide, agreement: null, mode: "sample", fetched: new Date() };
 }
 
 const FC_CACHE_KEY = "aotea-forecast-v1";
@@ -1201,11 +1278,11 @@ function cacheGet() {
     if (Date.now() - obj.at > 6 * 3600000) return null; // stale after 6h
     const bySide = {};
     for (const k of Object.keys(obj.bySide)) bySide[k] = obj.bySide[k].map(h => ({ ...h, t: new Date(h.t) }));
-    return { bySide, mode: "cached", fetched: new Date(obj.at) };
+    return { bySide, agreement: obj.agreement || null, mode: "cached", fetched: new Date(obj.at) };
   } catch { return null; }
 }
 function cachePut(data) {
-  try { localStorage.setItem(FC_CACHE_KEY, JSON.stringify({ at: Date.now(), bySide: data.bySide })); } catch {}
+  try { localStorage.setItem(FC_CACHE_KEY, JSON.stringify({ at: Date.now(), bySide: data.bySide, agreement: data.agreement })); } catch {}
 }
 
 async function getForecast() {
@@ -1255,6 +1332,36 @@ function saveProfile(p) {
   try { localStorage.setItem(PROFILE_KEY, JSON.stringify(p)); } catch {}
 }
 
+// ---------- verdicts: the 30-second feedback loop ----------
+// Not catch analytics. One tap after a trip: was the pick right?
+// Wrong verdicts clustering on a spot mean its encoding is wrong.
+const VERDICT_KEY = "aotea-verdicts-v1";
+let memVerdicts = [];
+function loadVerdicts() {
+  try { const raw = localStorage.getItem(VERDICT_KEY); if (raw) return JSON.parse(raw); } catch {}
+  return memVerdicts;
+}
+function saveVerdicts(v) {
+  memVerdicts = v;
+  try { localStorage.setItem(VERDICT_KEY, JSON.stringify(v)); } catch {}
+}
+function verdictDateKey() {
+  const d = new Date(); d.setDate(d.getDate() + state.dayOffset);
+  return d.toISOString().slice(0, 10);
+}
+function addVerdict(r, verdict, note) {
+  const v = loadVerdicts().filter(x => !(x.date === verdictDateKey() && x.spotId === r.spot.id));
+  v.push({ date: verdictDateKey(), spotId: r.spot.id, spot: r.spot.name,
+           species: r.speciesKey, verdict, note: (note || "").slice(0, 300) });
+  saveVerdicts(v);
+}
+function verdictExportText() {
+  const v = loadVerdicts();
+  if (!v.length) return "";
+  return "Aotea trip verdicts (paste this to Claude to tune the spot library):\n" +
+    v.map(x => `${x.date} · ${x.spot} · ${x.species} · ${x.verdict.toUpperCase()}${x.note ? " — " + x.note : ""}`).join("\n");
+}
+
 // ---------- compute ----------
 function computeDay() {
   const fc = state.forecast;
@@ -1266,9 +1373,12 @@ function computeDay() {
   const mid = hoursBySide.west[12] || hoursBySide.west[0];
   const sun = mid ? sunTimes(mid.t, -36.2, 175.4) : null;
   const p = state.profile;
+  const modelSplit = fc.agreement && fc.agreement[state.dayOffset] === "split";
   state.result = recommend(SPOTS, hoursBySide, extremes, sun, {
     species: state.species, launches: p.launches, comfort: p.comfort, dayOffset: state.dayOffset,
+    modelSplit,
   });
+  state.result.modelSplit = modelSplit;
   state.hoursBySide = hoursBySide;
 }
 
@@ -1366,7 +1476,8 @@ function renderMap() {
 function renderSheet() {
   const { picks, headline, launchNotes } = state.result;
   $("#headline").textContent = headline;
-  const notes = (launchNotes || []).map(n => `<span class="launchnote">${n}</span>`).join("");
+  let notes = (launchNotes || []).map(n => `<span class="launchnote">${n}</span>`).join("");
+  if (state.result.modelSplit) notes += `<span class="launchnote">Forecast models disagree for ${fmtDay(state.dayOffset)} — treat the windows loosely and re-check this evening</span>`;
   $("#conditions").innerHTML = `${conditionsLine()} ${modeBadge()}${notes}`;
   if (!picks.length) {
     let msg;
@@ -1422,9 +1533,26 @@ function openDetail(spotId) {
       ${spaNote}
       <div class="conf ${r.conf.startsWith("Solid") ? "good" : r.conf === "Marginal" ? "warn" : ""}">${r.conf}</div>
       <p class="fine">${r.spot.exposure.note}</p>
+      <div class="verdict" id="verdictBox">
+        <div class="vhead">Fished it? Thirty seconds makes the app smarter</div>
+        <div class="vbtns">
+          <button data-v="right">Pick was right</button>
+          <button data-v="wrong">Pick was wrong</button>
+        </div>
+        <input id="vnote" maxlength="300" placeholder="because… (optional, e.g. 'bite came on the ebb, not the flood')">
+      </div>
     </div>`;
   $("#detail").classList.add("open");
   $("#closeDetail").addEventListener("click", () => $("#detail").classList.remove("open"));
+  const existing = loadVerdicts().find(x => x.date === verdictDateKey() && x.spotId === r.spot.id);
+  if (existing) {
+    $("#verdictBox").innerHTML = `<div class="vhead">Logged: ${existing.verdict === "right" ? "pick was right" : "pick was wrong"}${existing.note ? " — " + existing.note : ""}</div>`;
+  } else {
+    document.querySelectorAll("#verdictBox [data-v]").forEach(btn => btn.addEventListener("click", () => {
+      addVerdict(r, btn.getAttribute("data-v"), $("#vnote").value);
+      $("#verdictBox").innerHTML = `<div class="vhead">Saved. Wrong verdicts that pile up on a spot get its rules fixed.</div>`;
+    }));
+  }
 }
 
 // ---------- chips ----------
@@ -1475,6 +1603,12 @@ function renderSetup(firstRun) {
         ${opt("comfort", "hardened", "Hardened", "the 605 can take more than most crews want to")}
       </div>
       <button id="saveSetup" class="primary">${firstRun ? "Show me where to fish" : "Save"}</button>
+      ${!firstRun && loadVerdicts().length ? `
+      <h3>Trip verdicts (${loadVerdicts().length})</h3>
+      <div class="vlist">${loadVerdicts().slice(-12).reverse().map(x =>
+        `<div class="vitem"><b class="${x.verdict}">${x.verdict === "right" ? "✓" : "✗"}</b> ${x.date} · ${x.spot} · ${x.species}${x.note ? `<span>${x.note}</span>` : ""}</div>`).join("")}
+      </div>
+      <button id="copyVerdicts" class="chip">Copy verdicts to share with Claude</button>` : ""}
       <p class="fine">Range isn't asked — the whole island is within an Extreme 605's legs. Advice, not gospel: this app reasons from forecasts and local knowledge, and it is not a navigation or safety tool. The skipper's judgement always wins.</p>
     </div>`;
   $("#setup").classList.add("open");
@@ -1485,6 +1619,12 @@ function renderSetup(firstRun) {
       inp.closest(".opt").classList.toggle("on", inp.checked);
     }
   }));
+  const cv = $("#copyVerdicts");
+  if (cv) cv.addEventListener("click", async () => {
+    const txt = verdictExportText();
+    try { await navigator.clipboard.writeText(txt); cv.textContent = "Copied — paste it to Claude"; }
+    catch { window.prompt("Copy this:", txt); }
+  });
   $("#saveSetup").addEventListener("click", () => {
     const val = (n) => document.querySelector(`input[name="${n}"]:checked`)?.value;
     let launches = [...document.querySelectorAll('input[name="launches"]:checked')].map(i => i.value);

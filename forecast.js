@@ -43,6 +43,52 @@ function parseHourly(marine, wind) {
   return bySide;
 }
 
+function parseWindOnly(wind) {
+  const wArr = Array.isArray(wind) ? wind : [wind];
+  const bySide = {};
+  POINT_ORDER.forEach((side, i) => {
+    const w = wArr[i]?.hourly;
+    if (!w) return;
+    bySide[side] = w.time.map((t, j) => ({
+      t: new Date(t), windKn: w.wind_speed_10m?.[j] ?? 0, windDir: w.wind_direction_10m?.[j] ?? 0,
+    }));
+  });
+  return bySide;
+}
+
+// Two independent global models, same question. When they disagree
+// about the wind, "solid pick" would be a lie — so we check.
+function modelAgreement(ecmwf, gfs) {
+  const per = {};
+  for (let d = 0; d < 3; d++) {
+    let worstSpeed = 0, worstDir = 0, any = false;
+    for (const side of ["west", "east"]) {
+      const a = dayHours(ecmwf[side] || [], d), b = dayHours(gfs[side] || [], d);
+      const len = Math.min(a.length, b.length);
+      let sd = 0, dd = 0, c = 0;
+      for (let i = 0; i < len; i++) {
+        const hh = a[i].t.getHours();
+        if (hh < 6 || hh > 18) continue;
+        sd += Math.abs(a[i].windKn - b[i].windKn);
+        let delta = Math.abs(a[i].windDir - b[i].windDir);
+        if (delta > 180) delta = 360 - delta;
+        dd += delta; c++;
+      }
+      if (c) { worstSpeed = Math.max(worstSpeed, sd / c); worstDir = Math.max(worstDir, dd / c); any = true; }
+    }
+    per[d] = !any ? null : (worstSpeed > 4.5 || worstDir > 40 ? "split" : "agree");
+  }
+  return per;
+}
+
+function modelUrls() {
+  const lats = POINT_ORDER.map(k => SAMPLE_POINTS[k].lat).join(",");
+  const lons = POINT_ORDER.map(k => SAMPLE_POINTS[k].lon).join(",");
+  const base = `https://api.open-meteo.com/v1/forecast?latitude=${lats}&longitude=${lons}` +
+    `&hourly=wind_speed_10m,wind_direction_10m&wind_speed_unit=kn&timezone=Pacific%2FAuckland&forecast_days=3`;
+  return { ecmwf: base + "&models=ecmwf_ifs025", gfs: base + "&models=gfs_seamless" };
+}
+
 async function fetchLive() {
   const { marine, wind } = apiUrls();
   const [mRes, wRes] = await Promise.all([
@@ -52,7 +98,19 @@ async function fetchLive() {
   if (!mRes.ok || !wRes.ok) throw new Error("forecast fetch failed");
   const bySide = parseHourly(await mRes.json(), await wRes.json());
   if (!bySide.west || !bySide.west.some(h => h.seaLevel !== null)) throw new Error("no sea level data");
-  return { bySide, mode: "live", fetched: new Date() };
+  // model agreement is best-effort — its absence never blocks the answer
+  let agreement = null;
+  try {
+    const mu = modelUrls();
+    const [eRes, gRes] = await Promise.all([
+      fetch(mu.ecmwf, { signal: AbortSignal.timeout(10000) }),
+      fetch(mu.gfs, { signal: AbortSignal.timeout(10000) }),
+    ]);
+    if (eRes.ok && gRes.ok) {
+      agreement = modelAgreement(parseWindOnly(await eRes.json()), parseWindOnly(await gRes.json()));
+    }
+  } catch {}
+  return { bySide, agreement, mode: "live", fetched: new Date() };
 }
 
 // --- Sample day: deterministic, plausible late-winter pattern ---
@@ -84,7 +142,7 @@ function demoData() {
     return hours;
   };
   const bySide = {}; POINT_ORDER.forEach(s => bySide[s] = mk(s));
-  return { bySide, mode: "sample", fetched: new Date() };
+  return { bySide, agreement: null, mode: "sample", fetched: new Date() };
 }
 
 const FC_CACHE_KEY = "aotea-forecast-v1";
@@ -96,11 +154,11 @@ function cacheGet() {
     if (Date.now() - obj.at > 6 * 3600000) return null; // stale after 6h
     const bySide = {};
     for (const k of Object.keys(obj.bySide)) bySide[k] = obj.bySide[k].map(h => ({ ...h, t: new Date(h.t) }));
-    return { bySide, mode: "cached", fetched: new Date(obj.at) };
+    return { bySide, agreement: obj.agreement || null, mode: "cached", fetched: new Date(obj.at) };
   } catch { return null; }
 }
 function cachePut(data) {
-  try { localStorage.setItem(FC_CACHE_KEY, JSON.stringify({ at: Date.now(), bySide: data.bySide })); } catch {}
+  try { localStorage.setItem(FC_CACHE_KEY, JSON.stringify({ at: Date.now(), bySide: data.bySide, agreement: data.agreement })); } catch {}
 }
 
 async function getForecast() {
