@@ -1,0 +1,14 @@
+{
+  "name": "Aotea — Where should I fish?",
+  "short_name": "Aotea",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#081418",
+  "theme_color": "#081418",
+  "icons": [{
+    "src": "icon.svg",
+    "sizes": "any",
+    "type": "image/svg+xml",
+    "purpose": "any"
+  }]
+}

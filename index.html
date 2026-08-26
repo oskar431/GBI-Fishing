@@ -1,0 +1,1527 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#081418">
+<meta name="description" content="Where should I fish today around Great Barrier Island? One answer, reasoned from real conditions.">
+<title>Aotea — Where should I fish?</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* AOTEA — dark-first chart aesthetic. Built for a 5:45am boat ramp. */
+:root {
+  --water: #0b1d24;
+  --water-deep: #081418;
+  --land: #1c3a38;
+  --land-edge: #3d6b62;
+  --ink: #d9e6e2;
+  --ink-soft: #93aca9;
+  --ink-faint: #5c7776;
+  --accent: #38c4ae;
+  --accent-deep: #1d8f80;
+  --gold: #e0b45c;
+  --warn: #e0885c;
+  --danger: #d96a5a;
+  --panel: #10262c;
+  --panel-edge: #1e3b42;
+  --chip: #14303740;
+}
+:root[data-theme="light"], .light {
+  --water: #dcebe9; --water-deep: #cfe2e0; --land: #f2efe4; --land-edge: #9db4a8;
+  --ink: #17313b; --ink-soft: #4a636d; --ink-faint: #7d9199;
+  --panel: #ffffff; --panel-edge: #ccdcd8; --chip: #10262c10;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { height: 100%; }
+body {
+  margin: 0; background: var(--water-deep); color: var(--ink);
+  font-family: "Bricolage Grotesque", "Helvetica Neue", Arial, sans-serif;
+  overscroll-behavior: none;
+}
+#app { max-width: 560px; margin: 0 auto; min-height: 100%; display: flex; flex-direction: column; position: relative; }
+
+header { padding: 1rem 1.1rem 0.4rem; position: relative; z-index: 3; }
+.brand { font-family: "IBM Plex Mono", monospace; font-size: 0.62rem; letter-spacing: 0.22em; text-transform: uppercase; color: var(--accent); display: flex; justify-content: space-between; align-items: center; }
+#gear { background: none; border: none; color: var(--ink-faint); font-size: 1.05rem; cursor: pointer; padding: 0.2rem 0.4rem; }
+#gear:focus-visible, button:focus-visible, .opt:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+#headline { font-size: 1.45rem; font-weight: 700; margin: 0.45rem 0 0.25rem; line-height: 1.15; text-wrap: balance; }
+#conditions { font-family: "IBM Plex Mono", monospace; font-size: 0.68rem; color: var(--ink-soft); letter-spacing: 0.02em; display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; }
+.badge { font-size: 0.6rem; padding: 0.1rem 0.45rem; border-radius: 999px; letter-spacing: 0.06em; }
+.badge.live { background: #1d8f8033; color: var(--accent); }
+.badge.cached { background: #e0b45c22; color: var(--gold); }
+.badge.sample { background: #e0885c22; color: var(--warn); }
+
+#chips { padding: 0.55rem 1.1rem 0.35rem; display: flex; flex-direction: column; gap: 0.45rem; z-index: 3; }
+.chiprow { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.chip {
+  font-family: inherit; font-size: 0.82rem; font-weight: 600;
+  background: var(--chip); color: var(--ink-soft);
+  border: 1px solid var(--panel-edge); border-radius: 999px;
+  padding: 0.35rem 0.85rem; cursor: pointer;
+}
+.chip.on { background: var(--accent); border-color: var(--accent); color: #06211d; }
+.chip.ghost { border-style: dashed; }
+
+#map { flex: none; position: relative; }
+#map svg { width: 100%; height: auto; display: block; }
+.water { fill: var(--water); }
+.graticule { stroke: #ffffff08; stroke-width: 1; }
+:root[data-theme="light"] .graticule { stroke: #00000010; }
+.land { fill: var(--land); stroke: var(--land-edge); stroke-width: 2; }
+.lbl { font-family: "IBM Plex Mono", monospace; fill: var(--ink-faint); }
+.lbl.settlement { font-size: 15px; fill: var(--ink-soft); }
+.lbl.settlement-minor { font-size: 13px; }
+.lbl.water { font-size: 15px; letter-spacing: 0.2em; opacity: 0.7; }
+.lbl.island { font-size: 26px; letter-spacing: 0.5em; fill: var(--land-edge); font-weight: 500; }
+.lbl.island-sub { font-size: 12px; letter-spacing: 0.3em; fill: var(--land-edge); opacity: 0.8; }
+.lbl.zone-lbl { font-size: 12px; fill: var(--danger); opacity: 0.85; }
+.zone { fill: url(#hatch); stroke: var(--danger); stroke-width: 1.5; stroke-dasharray: 6 4; opacity: 0.5; }
+.zone.spa { stroke: var(--gold); }
+.hatchline { stroke: var(--danger); stroke-width: 1; opacity: 0.5; }
+.home circle { fill: none; stroke: var(--gold); stroke-width: 2; }
+.home path { fill: var(--gold); }
+.home.out { opacity: 0.35; }
+.home.out line { stroke: var(--danger); stroke-width: 2.5; }
+.home.top circle { stroke-width: 3; }
+.launchnote { display: block; width: 100%; color: var(--warn); font-size: 0.64rem; }
+
+.pick { cursor: pointer; }
+.pick .halo { fill: var(--accent); opacity: 0.16; }
+.pick-1 .halo { animation: pulse 2.4s ease-in-out infinite; }
+.pick .core { fill: var(--accent); }
+.pick-2 .core, .pick-3 .core { fill: var(--accent-deep); }
+.pick text { font-family: "Bricolage Grotesque", sans-serif; font-size: 17px; font-weight: 700; fill: #06211d; }
+@keyframes pulse { 0%,100% { opacity: 0.14; } 50% { opacity: 0.3; } }
+@media (prefers-reduced-motion: reduce) { .pick-1 .halo { animation: none; } }
+.dot.viable { fill: var(--accent-deep); opacity: 0.6; cursor: pointer; }
+.dot.blocked { fill: var(--ink-faint); opacity: 0.28; }
+
+#sheet { padding: 0.4rem 1.1rem 1.4rem; display: flex; flex-direction: column; gap: 0.6rem; z-index: 3; }
+.card {
+  background: var(--panel); border: 1px solid var(--panel-edge); border-radius: 14px;
+  padding: 1rem 1.15rem; cursor: pointer;
+}
+.card.empty { cursor: default; color: var(--ink-soft); font-size: 0.95rem; line-height: 1.5; }
+.card.empty p { margin: 0; }
+.go { font-family: "IBM Plex Mono", monospace; font-size: 0.62rem; letter-spacing: 0.18em; text-transform: uppercase; color: var(--accent); }
+.card h2 { margin: 0.3rem 0 0.7rem; font-size: 1.35rem; line-height: 1.1; }
+.card .row { display: flex; gap: 0.8rem; font-size: 0.92rem; padding: 0.14rem 0; }
+.card .k { font-family: "IBM Plex Mono", monospace; font-size: 0.66rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-faint); width: 4.6rem; flex-shrink: 0; padding-top: 0.2rem; }
+.conf { display: inline-block; margin-top: 0.6rem; font-size: 0.75rem; font-weight: 600; padding: 0.2rem 0.6rem; border-radius: 999px; background: var(--chip); color: var(--ink-soft); }
+.conf.good { background: #1d8f8026; color: var(--accent); }
+.conf.warn { background: #e0885c22; color: var(--warn); }
+.tapmore { margin-top: 0.55rem; font-size: 0.78rem; color: var(--ink-faint); }
+.runners { display: flex; flex-direction: column; gap: 0.45rem; }
+.runner {
+  font-family: inherit; text-align: left; font-size: 0.9rem; font-weight: 600; color: var(--ink-soft);
+  background: var(--chip); border: 1px solid var(--panel-edge); border-radius: 10px;
+  padding: 0.6rem 0.9rem; cursor: pointer;
+}
+.runner b { color: var(--accent); margin-right: 0.5rem; }
+
+#detail { position: fixed; inset: 0; background: #000a; display: none; z-index: 20; }
+#detail.open { display: flex; align-items: flex-end; justify-content: center; }
+.detail-inner {
+  background: var(--panel); border-top: 1px solid var(--panel-edge);
+  border-radius: 18px 18px 0 0; width: 100%; max-width: 560px;
+  max-height: 88vh; overflow-y: auto; padding: 1.3rem 1.3rem 2rem; position: relative;
+}
+#closeDetail { position: absolute; top: 0.7rem; right: 0.9rem; background: none; border: none; color: var(--ink-faint); font-size: 1.7rem; cursor: pointer; line-height: 1; }
+.detail-inner h2 { margin: 0.3rem 0 0.4rem; font-size: 1.5rem; }
+.structure { color: var(--ink-soft); font-size: 0.92rem; line-height: 1.5; margin: 0 0 0.9rem; }
+.detail-inner dl { display: grid; grid-template-columns: 6.4rem 1fr; gap: 0.4rem 0.9rem; margin: 0 0 1rem; font-size: 0.95rem; }
+.detail-inner dt { font-family: "IBM Plex Mono", monospace; font-size: 0.64rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-faint); padding-top: 0.25rem; }
+.detail-inner dd { margin: 0; }
+.why { background: var(--chip); border-left: 3px solid var(--accent); border-radius: 0 8px 8px 0; padding: 0.7rem 0.9rem; font-size: 0.93rem; line-height: 1.55; }
+.why b { color: var(--accent); }
+.spa { margin-top: 0.7rem; font-size: 0.82rem; color: var(--gold); border: 1px dashed var(--gold); border-radius: 8px; padding: 0.5rem 0.8rem; }
+.fine { font-size: 0.76rem; color: var(--ink-faint); line-height: 1.5; margin-top: 0.9rem; }
+
+#setup { position: fixed; inset: 0; background: var(--water-deep); display: none; z-index: 30; overflow-y: auto; }
+#setup.open { display: block; }
+.setup-inner { max-width: 560px; margin: 0 auto; padding: 2.2rem 1.4rem 3rem; }
+.setup-inner h2 { font-size: 1.6rem; margin: 0 0 1.4rem; }
+.setup-inner h3 { font-size: 0.95rem; margin: 1.3rem 0 0.5rem; color: var(--ink-soft); }
+.setup-inner h3 small { font-weight: 400; color: var(--ink-faint); font-size: 0.78rem; }
+.opts { display: flex; flex-direction: column; gap: 0.4rem; }
+.opt {
+  display: grid; grid-template-columns: 1fr; gap: 0.1rem;
+  background: var(--panel); border: 1px solid var(--panel-edge); border-radius: 10px;
+  padding: 0.6rem 0.9rem; cursor: pointer;
+}
+.opt input { position: absolute; opacity: 0; }
+.opt.on { border-color: var(--accent); background: #1d8f801a; }
+.opt b { font-size: 0.95rem; }
+.opt span { font-size: 0.78rem; color: var(--ink-faint); }
+.primary {
+  margin-top: 1.6rem; width: 100%; font-family: inherit; font-size: 1.05rem; font-weight: 700;
+  background: var(--accent); color: #06211d; border: none; border-radius: 12px;
+  padding: 0.9rem; cursor: pointer;
+}
+footer { padding: 0 1.1rem 1.6rem; font-family: "IBM Plex Mono", monospace; font-size: 0.6rem; color: var(--ink-faint); line-height: 1.6; z-index: 3; }
+
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="brand"><span>Aotea · Where should I fish?</span><button id="gear" aria-label="Settings">⚙</button></div>
+    <h1 id="headline" style="font-size:1.45rem;margin:0.45rem 0 0.25rem;">Reading the water…</h1>
+    <div id="conditions"></div>
+  </header>
+  <div id="chips"></div>
+  <div id="map"></div>
+  <div id="sheet"></div>
+  <footer>Forecasts: Open-Meteo (wind, swell, modelled tide) · Recommendations reason from encoded local knowledge + live conditions · Protected-zone boundaries indicative — check DOC · Not a navigation or safety tool.</footer>
+  <div id="detail"></div>
+  <div id="setup"></div>
+</div>
+<script>
+// ============================================================
+// AOTEA SPOT LIBRARY
+// The knowledge core: curated fishing areas around Great Barrier
+// Island, encoded as rules. Depths and behaviour are drawn from
+// published GBI fishing knowledge and chart-level geography —
+// they are honest approximations for decision support, not
+// survey data. Every entry is editable; this file IS the product.
+//
+// Conventions:
+//   months: 1-12 (NZ seasons: summer 12-2, autumn 3-5, winter 6-8, spring 9-11)
+//   tide: "incoming" | "outgoing" | "moving" (any moving water) | "any"
+//   tideHours: preferred hours relative to LOW tide for incoming
+//              (e.g. [1,4] = 1-4 hrs after low), relative to HIGH for outgoing
+//   window: "dawn" | "dusk" | "dawnDusk" | "day" — when the bite peaks
+//   exposure.shelteredFrom: wind/swell FROM these compass sectors is blocked
+//   exposure.shelter: 0-1 how completely blocked (0.85 = nearly flat inside)
+//   fetchKm: open-water distance for local wind chop from exposed directions
+//   routes: minutes + exposure ("low"|"med"|"high") from each harbour
+// ============================================================
+
+const LAUNCHES = {
+  fitzroy:  { name: "Port Fitzroy",      lat: -36.170, lon: 175.360,
+              kind: "all-weather", note: "Deep sheltered harbour — launchable in anything." },
+  blindbay: { name: "Blind Bay (Okupu)", lat: -36.275, lon: 175.445,
+              kind: "west", note: "West-side launch — fine in easterlies, sloppy in a fresh SW." },
+  medlands: { name: "Medlands Beach",    lat: -36.272, lon: 175.522,
+              kind: "beach-east", note: "Beach launch through the surf — only when the east coast lies down, and think about the retrieve, not just the morning." },
+};
+const HARBOURS = LAUNCHES; // legacy alias
+
+// Forecast sample points (one marine+wind cell per side of the island)
+const SAMPLE_POINTS = {
+  west:  { lat: -36.20, lon: 175.28 },
+  east:  { lat: -36.20, lon: 175.60 },
+  north: { lat: -36.02, lon: 175.42 },
+  south: { lat: -36.40, lon: 175.45 },
+};
+
+const SPECIES_META = {
+  snapper:  { label: "Snapper",  emoji: "" },
+  kingfish: { label: "Kingfish", emoji: "" },
+  hapuku:   { label: "Hāpuku / bass", emoji: "" },
+  trevally: { label: "Trevally", emoji: "" },
+  gamefish: { label: "Gamefish", emoji: "" },
+};
+
+const SPOTS = [
+
+// ---------- NORTH ----------
+{
+  id: "needles",
+  name: "The Needles — Aiguilles",
+  short: "Northern tip current stack",
+  lat: -36.040, lon: 175.398,
+  side: "north", point: "north",
+  structure: "Jagged rock stacks and pins falling fast into deep water; current accelerates hard around the tip on both tides.",
+  depth: "10–60m close in",
+  species: {
+    kingfish: { months: [10,11,12,1,2,3,4,5], tide: "moving", window: "dawn",
+      depthNote: "10–30m over the pins and wash zones",
+      methods: ["Live bait", "Topwater early"],
+      note: "Current pushes bait onto whichever face is up-tide — fish the pressure side." },
+    snapper: { months: [1,2,3,4,5,6,9,10,11,12], tide: "moving", window: "dawnDusk",
+      depthNote: "40–60m on the foul at the base of the stacks",
+      methods: ["Ledger with big baits", "Slow jig"],
+      note: "Big-fish territory, not numbers. Anchoring is hard — drift the edges." },
+  },
+  exposure: { shelteredFrom: [], shelter: 0.1, fetchKm: 60,
+    note: "Fully exposed. Any real swell from any direction makes this untenable." },
+  maxWave: 1.2, maxWindKn: 16,
+  routes: { fitzroy: { min: 35, exp: "med" }, blindbay: { min: 60, exp: "med" }, medlands: { min: 55, exp: "high" } },
+},
+{
+  id: "miners",
+  name: "Miners Head",
+  short: "North-west current face",
+  lat: -36.075, lon: 175.347,
+  side: "west", point: "north",
+  structure: "Steep current-facing rock face with foul ground at its base; deep water tight to the cliffs.",
+  depth: "15–50m",
+  species: {
+    kingfish: { months: [10,11,12,1,2,3,4,5], tide: "incoming", tideHours: [1,4], window: "dawn",
+      depthNote: "15–30m on the current-facing edge",
+      methods: ["Live bait set shallow", "Topwater over the wash"],
+      note: "The flood runs north along this coast and presses bait onto the face through the morning." },
+    snapper: { months: [1,2,3,4,5,6,7,8,9,10,11,12], tide: "moving", window: "dawnDusk",
+      depthNote: "30–50m over the foul at the base",
+      methods: ["Ledger", "Slow jig"],
+      note: "Solid winter option when the west side is the only comfortable water." },
+  },
+  exposure: { shelteredFrom: ["S","SE","E"], shelter: 0.75, fetchKm: 30,
+    note: "In the lee for anything with south or east in it; ugly in fresh N–NW." },
+  maxWave: 1.6, maxWindKn: 20,
+  routes: { fitzroy: { min: 25, exp: "low" }, blindbay: { min: 50, exp: "med" }, medlands: { min: 75, exp: "high" } },
+},
+{
+  id: "katherine",
+  name: "Katherine Bay edges",
+  short: "North-western reef-to-mud lines",
+  lat: -36.135, lon: 175.330,
+  side: "west", point: "west",
+  structure: "Broad bay where reef fingers meet mud and sand in 20–40m; classic transition-line country.",
+  depth: "20–40m",
+  species: {
+    snapper: { months: [1,2,3,4,5,6,7,8,9,10,11,12], tide: "incoming", tideHours: [1,5], window: "dawnDusk",
+      depthNote: "Work the reef-to-mud transition around 25–35m",
+      methods: ["Anchor and berley", "Soft baits on the drift"],
+      note: "A dependable feed spot rather than a trophy spot; fishes well when the tide floods across the transitions." },
+    trevally: { months: [1,2,3,4,5,10,11,12], tide: "moving", window: "day",
+      depthNote: "Over the foul patches, mid-water once berley builds",
+      methods: ["Berley and small baits", "Micro jigs"] },
+  },
+  exposure: { shelteredFrom: ["S","SE","E","NE"], shelter: 0.8, fetchKm: 25,
+    note: "Comfortable in most easterlies and southerlies; open to the NW." },
+  maxWave: 1.6, maxWindKn: 22,
+  routes: { fitzroy: { min: 15, exp: "low" }, blindbay: { min: 40, exp: "med" }, medlands: { min: 80, exp: "high" } },
+},
+
+// ---------- WEST / HAURAKI GULF SIDE ----------
+{
+  id: "manofwar",
+  name: "Man of War Passage",
+  short: "Fitzroy entrance current gut",
+  lat: -36.178, lon: 175.338,
+  side: "west", point: "west",
+  structure: "Narrow passage between Kaikoura Island and the main coast; tide compresses through it and sweeps the rocky edges.",
+  depth: "10–30m",
+  species: {
+    kingfish: { months: [10,11,12,1,2,3,4], tide: "moving", window: "day",
+      depthNote: "Edges of the current line, 10–25m",
+      methods: ["Live bait drifted through", "Jigs in the gut"],
+      note: "Fires when the tide is actually running — slack water is dead. Mid-tide either direction." },
+    snapper: { months: [1,2,3,4,5,6,7,8,9,10,11,12], tide: "moving", window: "dawnDusk",
+      depthNote: "Back-eddies off the main flow, 15–30m",
+      methods: ["Ledger", "Soft baits worked cross-current"],
+      note: "An honest all-weather option — you can fish this in conditions that shut everything else." },
+  },
+  exposure: { shelteredFrom: ["N","NE","E","SE","S","SW"], shelter: 0.9, fetchKm: 8,
+    note: "About the most protected fishable current on the island." },
+  maxWave: 2.5, maxWindKn: 28,
+  routes: { fitzroy: { min: 10, exp: "low" }, blindbay: { min: 30, exp: "low" }, medlands: { min: 70, exp: "high" } },
+},
+{
+  id: "kaikoura-west",
+  name: "Kaikōura Island west",
+  short: "Outer reef edges",
+  lat: -36.175, lon: 175.320,
+  side: "west", point: "west",
+  structure: "Reef edges and kelp lines on the outside of Kaikōura Island, stepping down toward the 40m mud.",
+  depth: "15–45m",
+  species: {
+    snapper: { months: [1,2,3,4,5,6,7,8,9,10,11,12], tide: "outgoing", tideHours: [1,4], window: "dawnDusk",
+      depthNote: "Kelp line at 15–25m early, out to 40m in daylight",
+      methods: ["Anchor and berley the edge", "Slow jig deeper"],
+      note: "The ebb draining out of Fitzroy carries scent along these edges." },
+    kingfish: { months: [11,12,1,2,3,4], tide: "moving", window: "dawn",
+      depthNote: "Kelp edges and washes",
+      methods: ["Live bait under a balloon"] },
+  },
+  exposure: { shelteredFrom: ["E","SE","S"], shelter: 0.7, fetchKm: 30,
+    note: "Sheltered from easterlies; exposed to W–NW wind and any gulf chop." },
+  maxWave: 1.5, maxWindKn: 20,
+  routes: { fitzroy: { min: 15, exp: "low" }, blindbay: { min: 30, exp: "med" }, medlands: { min: 70, exp: "high" } },
+},
+{
+  id: "broken",
+  name: "Broken Islands",
+  short: "Island maze and foul ground",
+  lat: -36.210, lon: 175.330,
+  side: "west", point: "west",
+  structure: "Cluster of islets, passages and scattered foul in 10–35m; endless edges, washes and current seams.",
+  depth: "10–35m",
+  species: {
+    snapper: { months: [1,2,3,4,5,6,7,8,9,10,11,12], tide: "moving", window: "dawnDusk",
+      depthNote: "Foul patches and passage edges 15–30m",
+      methods: ["Soft baits around structure", "Anchor and berley"],
+      note: "Enough options in here to always find a lee and moving water somewhere." },
+    kingfish: { months: [10,11,12,1,2,3,4], tide: "moving", window: "day",
+      depthNote: "Passage mouths and washes",
+      methods: ["Live bait", "Stickbait around the washes"] },
+    trevally: { months: [1,2,3,4,5,10,11,12], tide: "moving", window: "day",
+      depthNote: "Berley trail over foul",
+      methods: ["Small baits in the trail"] },
+  },
+  exposure: { shelteredFrom: ["E","SE","NE"], shelter: 0.7, fetchKm: 30,
+    note: "Good easterly refuge; the outer edges feel westerly wind quickly." },
+  maxWave: 1.6, maxWindKn: 22,
+  routes: { fitzroy: { min: 15, exp: "low" }, blindbay: { min: 20, exp: "low" }, medlands: { min: 65, exp: "high" } },
+},
+{
+  id: "west-50",
+  name: "The 50-metre line, west side",
+  short: "Open-water workup country",
+  lat: -36.22, lon: 175.27,
+  side: "west", point: "west",
+  structure: "The long 40–55m mud and sand flat between the island and the gulf proper. No single feature — this is where the spring bait schools, gannets and dolphins work, and the snapper follow.",
+  depth: "40–55m",
+  species: {
+    snapper: { months: [9,10,11,12,1], tide: "any", window: "day",
+      depthNote: "Wherever the birds are working; fish the bottom under the bait",
+      methods: ["Slow jigs / kabura under workups", "Soft baits"],
+      note: "Sign-driven, not spot-driven: cover water until you find birds. Spring is prime." },
+  },
+  exposure: { shelteredFrom: ["E","SE"], shelter: 0.5, fetchKm: 50,
+    note: "Open water — needs a settled day or an easterly." },
+  maxWave: 1.4, maxWindKn: 18,
+  routes: { fitzroy: { min: 30, exp: "med" }, blindbay: { min: 30, exp: "med" }, medlands: { min: 70, exp: "high" } },
+},
+{
+  id: "whanga-entrance",
+  name: "Whangaparapara entrance",
+  short: "Harbour mouth reef and channel",
+  lat: -36.245, lon: 175.400,
+  side: "west", point: "west",
+  structure: "Reef edges either side of the harbour mouth and the channel draining a big sheltered inlet.",
+  depth: "10–30m",
+  species: {
+    snapper: { months: [1,2,3,4,5,6,7,8,9,10,11,12], tide: "outgoing", tideHours: [1,4], window: "dawnDusk",
+      depthNote: "Channel edges 12–25m",
+      methods: ["Anchor up-current, berley", "Ledger"],
+      note: "The ebb drains the harbour's food out over the entrance reefs — dusk on the outgoing is the classic." },
+  },
+  exposure: { shelteredFrom: ["N","NE","E","SE"], shelter: 0.8, fetchKm: 20,
+    note: "Very comfortable in anything easterly; open to SW wind chop." },
+  maxWave: 1.8, maxWindKn: 24,
+  routes: { fitzroy: { min: 30, exp: "low" }, blindbay: { min: 12, exp: "low" }, medlands: { min: 55, exp: "high" } },
+},
+{
+  id: "okupu",
+  name: "Blind Bay — Okupu",
+  short: "Gentle sand and scattered reef",
+  lat: -36.275, lon: 175.440,
+  side: "west", point: "west",
+  structure: "Sandy bay with scattered low reef in 10–25m; an easy, forgiving piece of water.",
+  depth: "10–25m",
+  species: {
+    snapper: { months: [1,2,3,4,5,10,11,12], tide: "incoming", tideHours: [2,5], window: "dawnDusk",
+      depthNote: "Close in at 10–18m at first light, deeper mid-morning",
+      methods: ["Anchor and berley", "Light soft baits"],
+      note: "Pan-sized fish reliably, the odd better one at dawn. The right call for an easy morning." },
+  },
+  exposure: { shelteredFrom: ["N","NE","E","SE"], shelter: 0.8, fetchKm: 25,
+    note: "Easterly refuge; open to the south-west." },
+  maxWave: 1.6, maxWindKn: 22,
+  routes: { fitzroy: { min: 35, exp: "low" }, blindbay: { min: 5, exp: "low" }, medlands: { min: 50, exp: "med" } },
+},
+{
+  id: "tryphena-heads",
+  name: "Tryphena heads",
+  short: "Harbour approaches and reef edges",
+  lat: -36.320, lon: 175.470,
+  side: "south", point: "south",
+  structure: "Rocky heads and reef either side of the harbour entrance, falling to 30m+ toward Colville Channel.",
+  depth: "10–35m",
+  species: {
+    snapper: { months: [1,2,3,4,5,6,7,8,9,10,11,12], tide: "moving", window: "dawnDusk",
+      depthNote: "Reef edges 12–30m",
+      methods: ["Anchor and berley", "Soft baits"],
+      note: "Ten minutes from the wharf and honest fishing — the sensible marginal-day option from Tryphena." },
+    kingfish: { months: [11,12,1,2,3,4], tide: "moving", window: "dawn",
+      depthNote: "Off the outer heads",
+      methods: ["Live bait"] },
+  },
+  exposure: { shelteredFrom: ["N","NE","E"], shelter: 0.7, fetchKm: 30,
+    note: "Protected from the north and east; feels SW wind and any Colville slop." },
+  maxWave: 1.6, maxWindKn: 22,
+  routes: { fitzroy: { min: 55, exp: "med" }, blindbay: { min: 20, exp: "low" }, medlands: { min: 35, exp: "med" } },
+},
+
+// ---------- SOUTH / COLVILLE CHANNEL ----------
+{
+  id: "cape-barrier",
+  name: "Cape Barrier",
+  short: "Southern corner current point",
+  lat: -36.350, lon: 175.510,
+  side: "south", point: "south",
+  structure: "The island's southern corner, where Colville Channel current wraps the point over broken rock and pins.",
+  depth: "20–60m",
+  species: {
+    kingfish: { months: [10,11,12,1,2,3,4,5], tide: "moving", window: "dawn",
+      depthNote: "Up-tide face of the point, 15–35m",
+      methods: ["Live bait", "Jigs on the current edge"],
+      note: "Channel current does the work — bait stacks on the point whenever the tide runs." },
+    snapper: { months: [1,2,3,4,5,6,10,11,12], tide: "moving", window: "dawnDusk",
+      depthNote: "Foul at 30–50m off the point",
+      methods: ["Ledger", "Slow jig"] },
+    hapuku: { months: [5,6,7,8,9], tide: "any", window: "day",
+      depthNote: "Deeper broken ground south of the cape, 80m+",
+      methods: ["Deep dropping"],
+      note: "Winter puka ground within reach on a settled day." },
+  },
+  exposure: { shelteredFrom: ["N","NW"], shelter: 0.4, fetchKm: 50,
+    note: "Exposed to S–E swell and horrible in wind-against-tide through Colville. Pick your day." },
+  maxWave: 1.3, maxWindKn: 16,
+  routes: { fitzroy: { min: 70, exp: "high" }, blindbay: { min: 35, exp: "med" }, medlands: { min: 25, exp: "med" } },
+},
+{
+  id: "colville-edge",
+  name: "Colville Channel drop",
+  short: "Current highway south of the island",
+  lat: -36.390, lon: 175.430,
+  side: "south", point: "south",
+  structure: "The tide-swept channel floor and its edges, 40–70m, between GBI and the Coromandel — bait, current seams and travelling fish.",
+  depth: "40–70m",
+  species: {
+    kingfish: { months: [10,11,12,1,2,3,4], tide: "moving", window: "day",
+      depthNote: "Jig the seams and any sign, 30–60m",
+      methods: ["Mechanical jigging", "Live bait deep"],
+      note: "Slack water is your friend for holding bottom; the bite comes as the current builds again." },
+    snapper: { months: [10,11,12,1,2,3,4,5], tide: "moving", window: "day",
+      depthNote: "Channel edges 40–60m",
+      methods: ["Slow jig", "Ledger on the drift"] },
+  },
+  exposure: { shelteredFrom: [], shelter: 0.2, fetchKm: 60,
+    note: "Serious water: wind against tide here is dangerous in a small boat. Only in light winds or wind-with-tide." },
+  maxWave: 1.3, maxWindKn: 14,
+  routes: { fitzroy: { min: 75, exp: "high" }, blindbay: { min: 40, exp: "med" }, medlands: { min: 40, exp: "high" } },
+},
+
+// ---------- EAST COAST ----------
+{
+  id: "medlands-gutters",
+  name: "Medlands to Kaitoke gutters",
+  short: "East beach gutters and sand edges",
+  lat: -36.270, lon: 175.525,
+  side: "east", point: "east",
+  structure: "Surf-beach gutters and sand banks in 5–20m along the open east coast.",
+  depth: "5–20m",
+  species: {
+    snapper: { months: [11,12,1,2,3,4], tide: "incoming", tideHours: [2,5], window: "dawn",
+      depthNote: "Work the gutters at 8–15m at first light",
+      methods: ["Soft baits cast into the gutters", "Light ledger"],
+      note: "Only fishable when the east coast lies down — and then it can be exceptional at dawn." },
+  },
+  exposure: { shelteredFrom: ["W","SW","NW"], shelter: 0.35, fetchKm: 400,
+    note: "Open Pacific coast: any easterly swell over about a metre ends it." },
+  maxWave: 1.0, maxWindKn: 15,
+  routes: { fitzroy: { min: 60, exp: "high" }, blindbay: { min: 55, exp: "high" }, medlands: { min: 5, exp: "low" } },
+},
+{
+  id: "awana-reefs",
+  name: "Awana to Haratonga foul",
+  short: "East coast reef systems",
+  lat: -36.180, lon: 175.535,
+  side: "east", point: "east",
+  structure: "Broken reef and kelp country in 15–40m scattered along the middle east coast.",
+  depth: "15–40m",
+  species: {
+    snapper: { months: [1,2,3,4,5,6,10,11,12], tide: "moving", window: "dawnDusk",
+      depthNote: "Reef edges 15–30m",
+      methods: ["Anchor and berley", "Soft baits"],
+      note: "Lightly fished purely because of exposure — when you can get here, it's worth it." },
+    kingfish: { months: [11,12,1,2,3,4], tide: "moving", window: "dawn",
+      depthNote: "Around the shallow pins and washes",
+      methods: ["Live bait", "Topwater"] },
+  },
+  exposure: { shelteredFrom: ["W","SW","NW"], shelter: 0.4, fetchKm: 400,
+    note: "Same story as the whole east side: needs a westerly pattern or genuine calm." },
+  maxWave: 1.1, maxWindKn: 16,
+  routes: { fitzroy: { min: 50, exp: "high" }, blindbay: { min: 65, exp: "high" }, medlands: { min: 20, exp: "med" } },
+},
+{
+  id: "rakitu",
+  name: "Rakitu (Arid) Island",
+  short: "North-east island edges and channel",
+  lat: -36.105, lon: 175.500,
+  side: "east", point: "north",
+  structure: "Steep island edges, washes and the channel between Rakitu and the main island; current works both.",
+  depth: "15–50m",
+  species: {
+    kingfish: { months: [10,11,12,1,2,3,4,5], tide: "moving", window: "dawn",
+      depthNote: "Washes and pressure points, 10–30m",
+      methods: ["Live bait", "Topwater around the washes"],
+      note: "The standout kingfish water on the north-east corner when conditions allow." },
+    snapper: { months: [1,2,3,4,5,6,10,11,12], tide: "moving", window: "dawnDusk",
+      depthNote: "Foul at 25–45m around the island",
+      methods: ["Ledger", "Slow jig"] },
+  },
+  exposure: { shelteredFrom: ["SW","W"], shelter: 0.45, fetchKm: 300,
+    note: "The channel side offers some lee in a westerly; open to anything north or east." },
+  maxWave: 1.2, maxWindKn: 16,
+  routes: { fitzroy: { min: 45, exp: "high" }, blindbay: { min: 75, exp: "high" }, medlands: { min: 35, exp: "med" } },
+},
+{
+  id: "whangapoua",
+  name: "Whangapoua Bay",
+  short: "North-east bay behind Rakitu",
+  lat: -36.125, lon: 175.470,
+  side: "east", point: "north",
+  structure: "Sweeping sandy bay partly sheltered by Rakitu; gutters, banks and a creek mouth.",
+  depth: "5–25m",
+  species: {
+    snapper: { months: [11,12,1,2,3], tide: "incoming", tideHours: [2,5], window: "dawn",
+      depthNote: "Sand edges 8–18m",
+      methods: ["Soft baits", "Light ledger"],
+      note: "Summer dawn spot when the east is friendly; Rakitu knocks some swell down." },
+  },
+  exposure: { shelteredFrom: ["SW","W","NW"], shelter: 0.5, fetchKm: 200,
+    note: "Rakitu gives partial cover from the east, but this is still the exposed side." },
+  maxWave: 1.2, maxWindKn: 16,
+  routes: { fitzroy: { min: 40, exp: "med" }, blindbay: { min: 80, exp: "high" }, medlands: { min: 40, exp: "med" } },
+},
+{
+  id: "east-drop",
+  name: "The eastern drop",
+  short: "Deep water off the east coast",
+  lat: -36.22, lon: 175.65,
+  side: "east", point: "east",
+  structure: "East of the island the seabed steps away toward genuinely deep water — broken deep foul and ledges in 100–200m within a sensible run on a settled day.",
+  depth: "100–200m",
+  species: {
+    hapuku: { months: [4,5,6,7,8,9], tide: "any", window: "day",
+      depthNote: "Deep foul and ledges, 120–200m",
+      methods: ["Deep drop rigs, big baits"],
+      note: "The winter mission: flat day, westerly, electric or strong arms. Take the weather window seriously." },
+    gamefish: { months: [1,2,3,4], tide: "any", window: "day",
+      depthNote: "Troll the blue water from the drop outward",
+      methods: ["Lure spread", "Live bait when marking sign"],
+      note: "Marlin and tuna water in late summer — this is where the east coast earns its reputation." },
+  },
+  exposure: { shelteredFrom: ["W","SW","NW"], shelter: 0.25, fetchKm: 1000,
+    note: "Open ocean. Westerly pattern or nothing, and watch the return leg." },
+  maxWave: 1.3, maxWindKn: 15,
+  routes: { fitzroy: { min: 70, exp: "high" }, blindbay: { min: 70, exp: "high" }, medlands: { min: 40, exp: "high" } },
+},
+
+// ---------- CRADOCK CHANNEL (SPA — no bottom contact) ----------
+{
+  id: "cradock",
+  name: "Cradock Channel drifts",
+  short: "Mid-channel workups and drifts",
+  lat: -36.21, lon: 175.22,
+  side: "west", point: "west",
+  spa: true,
+  structure: "The channel between Aotea and Little Barrier: 50–70m over sand and mud where bait schools and workups travel through spring and early summer.",
+  depth: "50–70m",
+  species: {
+    snapper: { months: [9,10,11,12,1], tide: "any", window: "day",
+      depthNote: "Under the birds, on the bottom at 50–65m",
+      methods: ["Slow jigs / kabura (no anchoring — SPA)", "Soft baits"],
+      note: "Legal note: this water sits in a Seafloor Protection Area — drift fishing with lures/lines is fine, bottom-contact gear like dredges or anchoring on reef is not. Drifting jigs is exactly right anyway." },
+  },
+  exposure: { shelteredFrom: [], shelter: 0.3, fetchKm: 40,
+    note: "Open channel water — fine on a settled day, sloppy in anything fresh." },
+  maxWave: 1.4, maxWindKn: 17,
+  routes: { fitzroy: { min: 35, exp: "med" }, blindbay: { min: 40, exp: "med" }, medlands: { min: 80, exp: "high" } },
+},
+];
+
+// Areas we deliberately DO NOT recommend — shown on the map so a
+// recommendation can never drift into them, and so the map tells
+// the legal truth about this coastline (post Oct-2025 protections).
+const PROTECTED_ZONES = [
+  { id: "hpa-lbi", name: "Te Hauturu-o-Toi / Little Barrier HPA",
+    lat: -36.20, lon: 175.08, rKm: 6.5,
+    rule: "High Protection Area — no fishing", kind: "hpa" },
+  { id: "hpa-moko", name: "Mokohīnau Islands HPA",
+    lat: -35.905, lon: 175.115, rKm: 5,
+    rule: "High Protection Area — no fishing", kind: "hpa" },
+  { id: "spa-cradock", name: "Cradock Channel SPA",
+    lat: -36.21, lon: 175.20, rKm: 8,
+    rule: "Seafloor Protection Area — lines OK, no bottom-contact gear", kind: "spa" },
+];
+
+// NOTE: boundaries above are indicative circles for MVP display.
+// Before real-world use, replace with DOC's published GPX boundaries:
+// doc.govt.nz → Hauraki Gulf marine protected areas.
+
+// ============================================================
+// MAP GEOMETRY — stylised chart of Aotea / Great Barrier Island
+// Coastline is a hand-encoded, deliberately stylised outline
+// anchored to real coordinates (it is presentation, not survey
+// data — swap COAST_* for LINZ coastline GeoJSON later without
+// touching anything else). Projection: local equirectangular.
+// ============================================================
+
+const MAP_BOUNDS = { latN: -35.82, latS: -36.47, lonW: 174.98, lonE: 175.72 };
+
+function project(lat, lon) {
+  const kx = Math.cos((-36.2 * Math.PI) / 180);
+  const W = 1000;
+  const spanLon = (MAP_BOUNDS.lonE - MAP_BOUNDS.lonW) * kx;
+  const spanLat = MAP_BOUNDS.latN - MAP_BOUNDS.latS;
+  const H = W * (spanLat / spanLon);
+  const x = ((lon - MAP_BOUNDS.lonW) * kx / spanLon) * W;
+  const y = ((MAP_BOUNDS.latN - lat) / spanLat) * H;
+  return [x, y];
+}
+const MAP_W = 1000;
+const MAP_H = (() => {
+  const kx = Math.cos((-36.2 * Math.PI) / 180);
+  return 1000 * ((MAP_BOUNDS.latN - MAP_BOUNDS.latS) / ((MAP_BOUNDS.lonE - MAP_BOUNDS.lonW) * kx));
+})();
+
+// Main island, clockwise from the northern tip. [lat, lon]
+const COAST_MAIN = [
+  [-36.048, 175.396], // northern tip below the Needles
+  [-36.058, 175.372],
+  [-36.068, 175.355],
+  [-36.075, 175.345], // Miners Head
+  [-36.088, 175.338],
+  [-36.100, 175.332],
+  [-36.113, 175.328], // toward Katherine Bay north head
+  [-36.126, 175.336],
+  [-36.135, 175.352], // Katherine Bay indent
+  [-36.146, 175.345],
+  [-36.155, 175.334], // Motairehe side
+  [-36.163, 175.337],
+  [-36.170, 175.352], // Port Fitzroy inner (stylised single inlet)
+  [-36.180, 175.362],
+  [-36.188, 175.352],
+  [-36.192, 175.340], // Fitzroy southern heads
+  [-36.203, 175.348],
+  [-36.213, 175.360],
+  [-36.226, 175.378],
+  [-36.234, 175.396], // Whangaparapara north head
+  [-36.240, 175.418], // harbour indent
+  [-36.247, 175.428],
+  [-36.250, 175.412], // south head
+  [-36.260, 175.425],
+  [-36.272, 175.438], // Blind Bay / Okupu
+  [-36.282, 175.446],
+  [-36.294, 175.452],
+  [-36.303, 175.462], // Tryphena north head
+  [-36.310, 175.482], // harbour indent
+  [-36.318, 175.494],
+  [-36.323, 175.478], // toward SW point
+  [-36.334, 175.482],
+  [-36.344, 175.496],
+  [-36.350, 175.510], // Cape Barrier
+  [-36.340, 175.526], // Rosalie Bay side
+  [-36.326, 175.535],
+  [-36.310, 175.540],
+  [-36.295, 175.535],
+  [-36.283, 175.528], // Medlands
+  [-36.268, 175.522],
+  [-36.255, 175.518],
+  [-36.243, 175.512], // Kaitoke / Palmers
+  [-36.228, 175.512],
+  [-36.212, 175.520],
+  [-36.196, 175.528], // Awana
+  [-36.180, 175.532],
+  [-36.164, 175.528], // Haratonga
+  [-36.150, 175.518],
+  [-36.140, 175.505],
+  [-36.132, 175.490], // Whangapoua south end
+  [-36.124, 175.470], // Whangapoua Bay curve
+  [-36.114, 175.452],
+  [-36.100, 175.440], // Okiwi / NE shoulder
+  [-36.088, 175.432],
+  [-36.075, 175.425],
+  [-36.062, 175.415],
+  [-36.052, 175.406],
+];
+
+// Satellite islands (stylised blobs). [ [lat,lon], ... ] rings
+const COAST_ISLANDS = [
+  { id: "kaikoura", name: "Kaikōura Is", ring: [
+    [-36.166, 175.318],[-36.172, 175.308],[-36.181, 175.310],[-36.186, 175.322],[-36.181, 175.332],[-36.172, 175.330],
+  ]},
+  { id: "rakitu", name: "Rakitu", ring: [
+    [-36.098, 175.494],[-36.102, 175.486],[-36.110, 175.488],[-36.114, 175.498],[-36.109, 175.508],[-36.101, 175.506],
+  ]},
+  { id: "broken1", name: "", ring: [
+    [-36.205, 175.322],[-36.210, 175.316],[-36.216, 175.320],[-36.213, 175.330],[-36.207, 175.330],
+  ]},
+  { id: "broken2", name: "", ring: [
+    [-36.219, 175.334],[-36.224, 175.330],[-36.228, 175.336],[-36.223, 175.342],
+  ]},
+  { id: "needles-i", name: "Aiguilles", ring: [
+    [-36.034, 175.398],[-36.038, 175.393],[-36.043, 175.397],[-36.039, 175.403],
+  ]},
+  { id: "lbi", name: "Te Hauturu-o-Toi", ring: [
+    [-36.180, 175.080],[-36.188, 175.062],[-36.202, 175.055],[-36.216, 175.062],[-36.222, 175.080],[-36.216, 175.098],[-36.202, 175.106],[-36.188, 175.098],
+  ]},
+  { id: "moko", name: "Mokohīnau Is", ring: [
+    [-35.900, 175.110],[-35.904, 175.104],[-35.910, 175.108],[-35.907, 175.116],
+  ]},
+  { id: "channel-i", name: "Channel Is", ring: [
+    [-36.418, 175.332],[-36.422, 175.327],[-36.427, 175.331],[-36.423, 175.337],
+  ]},
+];
+
+const MAP_LABELS = [
+  { text: "Port Fitzroy", lat: -36.170, lon: 175.372, anchor: "start", cls: "settlement" },
+  { text: "Whangaparapara", lat: -36.246, lon: 175.437, anchor: "start", cls: "settlement" },
+  { text: "Tryphena", lat: -36.313, lon: 175.500, anchor: "start", cls: "settlement" },
+  { text: "Claris", lat: -36.246, lon: 175.480, anchor: "middle", cls: "settlement-minor" },
+  { text: "Cradock Channel", lat: -36.245, lon: 175.185, anchor: "middle", cls: "water" },
+  { text: "Colville Channel", lat: -36.435, lon: 175.430, anchor: "middle", cls: "water" },
+  { text: "AOTEA", lat: -36.185, lon: 175.452, anchor: "middle", cls: "island" },
+  { text: "GREAT BARRIER ISLAND", lat: -36.208, lon: 175.452, anchor: "middle", cls: "island-sub" },
+];
+
+// Catmull-Rom → cubic bezier smoothing for organic coastline
+function smoothPath(points, closed = true) {
+  const pts = points.map(([lat, lon]) => project(lat, lon));
+  if (pts.length < 3) return "";
+  const p = (i) => pts[(i + pts.length) % pts.length];
+  let d = `M ${p(0)[0].toFixed(1)} ${p(0)[1].toFixed(1)} `;
+  const n = closed ? pts.length : pts.length - 1;
+  for (let i = 0; i < n; i++) {
+    const p0 = p(i - 1), p1 = p(i), p2 = p(i + 1), p3 = p(i + 2);
+    const c1 = [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6];
+    const c2 = [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6];
+    d += `C ${c1[0].toFixed(1)} ${c1[1].toFixed(1)}, ${c2[0].toFixed(1)} ${c2[1].toFixed(1)}, ${p2[0].toFixed(1)} ${p2[1].toFixed(1)} `;
+  }
+  if (closed) d += "Z";
+  return d;
+}
+
+// ============================================================
+// RECOMMENDATION ENGINE — deterministic, inspectable.
+// No ML, no black box: safety gate → season filter → condition
+// match → rank. Every weight is a named constant below.
+// ============================================================
+
+// Hand-tuned base quality per spot+species: how good this water is
+// when everything aligns (A = trophy/standout, B = solid, C = fallback).
+const QUALITY = {
+  "needles":          { kingfish: "A", snapper: "A" },
+  "miners":           { kingfish: "A", snapper: "B" },
+  "katherine":        { snapper: "B", trevally: "B" },
+  "manofwar":         { kingfish: "B", snapper: "B" },
+  "kaikoura-west":    { snapper: "B", kingfish: "C" },
+  "broken":           { snapper: "B", kingfish: "B", trevally: "B" },
+  "west-50":          { snapper: "A" },
+  "whanga-entrance":  { snapper: "B" },
+  "okupu":            { snapper: "C" },
+  "tryphena-heads":   { snapper: "B", kingfish: "C" },
+  "cape-barrier":     { kingfish: "A", snapper: "B", hapuku: "B" },
+  "colville-edge":    { kingfish: "A", snapper: "B" },
+  "medlands-gutters": { snapper: "B" },
+  "awana-reefs":      { snapper: "A", kingfish: "B" },
+  "rakitu":           { kingfish: "A", snapper: "B" },
+  "whangapoua":       { snapper: "B" },
+  "east-drop":        { hapuku: "A", gamefish: "A" },
+  "cradock":          { snapper: "B" },
+};
+const GRADE_SCORE = { A: 30, B: 18, C: 8 };
+
+const W = {                 // scoring weights (points)
+  tideMatch: 22,            // preferred tide phase overlaps the window
+  tideMoving: 10,           // water is at least moving
+  dawnDusk: 16,             // window overlaps first/last light for dawn/dusk biters
+  lightWind: 8,             // under ~12kn at the spot
+  offshoreWind: 6,          // wind blowing off the land at the spot
+  calmSea: 6,               // effective wave well under the spot's limit
+  seasonCore: 6,            // mid-season for the species
+  comfortMargin: -14,       // near the safety limit → penalty
+};
+
+const COMFORT = {
+  sheltered: { wave: 0.8, wind: 15 },
+  typical:   { wave: 1.5, wind: 20 },
+  hardened:  { wave: 2.2, wind: 27 },
+};
+const ROUTE_ALLOWANCE = { low: 1.6, med: 1.25, high: 1.0 };
+
+const SECTORS = ["N","NE","E","SE","S","SW","W","NW"];
+function dirToSector(deg) { return SECTORS[Math.round(((deg % 360) + 360) % 360 / 45) % 8]; }
+
+// --- Can you actually get the boat in (and back out) from here today? ---
+// Checked across 6am–3pm so the retrieve is considered, not just the launch.
+function launchViable(id, hoursBySide) {
+  const L = LAUNCHES[id];
+  if (!L) return { ok: false, why: "unknown launch" };
+  if (L.kind === "all-weather") return { ok: true };
+  const side = L.kind === "beach-east" ? "east" : "west";
+  const hs = (hoursBySide[side] || []).filter(h => { const x = h.t.getHours(); return x >= 6 && x <= 15; });
+  if (!hs.length) return { ok: true };
+  const maxSwell = Math.max(...hs.map(h => h.swellH));
+  if (L.kind === "beach-east") {
+    if (maxSwell > 1.0) return { ok: false, why: `Medlands surf launch is out (east swell up to ${maxSwell.toFixed(1)}m)` };
+    const onshore = hs.some(h => ["NE","E","SE"].includes(dirToSector(h.windDir)) && h.windKn > 14);
+    if (onshore) return { ok: false, why: "Medlands is out (fresh onshore wind on the beach)" };
+  }
+  if (L.kind === "west") {
+    const onshore = hs.some(h => ["S","SW","W"].includes(dirToSector(h.windDir)) && h.windKn > 22);
+    if (onshore) return { ok: false, why: "Blind Bay launch will be ugly in this south-westerly — Fitzroy is the safe ramp" };
+  }
+  return { ok: true };
+}
+
+// --- Sun times (NOAA approximation, good to a couple of minutes) ---
+function sunTimes(date, lat, lon) {
+  const rad = Math.PI / 180;
+  const dayMs = 86400000;
+  const J1970 = 2440588, J2000 = 2451545;
+  const toJulian = (d) => d.valueOf() / dayMs - 0.5 + J1970;
+  const fromJulian = (j) => new Date((j + 0.5 - J1970) * dayMs);
+  const n = Math.round(toJulian(date) - J2000 - 0.0009 - lon / 360 * -1);
+  const solarNoonJ = J2000 + 0.0009 + -lon / 360 + n + 0.0053 * Math.sin(rad * (357.5291 + 0.98560028 * (J2000 + n - 2451545)));
+  const M = rad * (357.5291 + 0.98560028 * (solarNoonJ - J2000));
+  const C = rad * (1.9148 * Math.sin(M) + 0.02 * Math.sin(2 * M) + 0.0003 * Math.sin(3 * M));
+  const L = M + C + rad * 102.9372 + Math.PI;
+  const dec = Math.asin(Math.sin(L) * Math.sin(rad * 23.4397));
+  const noon = solarNoonJ + 0.0053 * Math.sin(M) - 0.0069 * Math.sin(2 * L);
+  const h0 = rad * -0.83;
+  const cosH = (Math.sin(h0) - Math.sin(rad * lat) * Math.sin(dec)) / (Math.cos(rad * lat) * Math.cos(dec));
+  if (cosH < -1 || cosH > 1) return null;
+  const Hh = Math.acos(cosH) / (2 * Math.PI);
+  return { sunrise: fromJulian(noon - Hh), sunset: fromJulian(noon + Hh) };
+}
+
+// --- Tide analysis from an hourly sea-level series ---
+function tideExtremes(times, levels) {
+  const ex = [];
+  for (let i = 1; i < levels.length - 1; i++) {
+    if (levels[i] >= levels[i-1] && levels[i] > levels[i+1]) ex.push({ t: times[i], type: "high", level: levels[i] });
+    if (levels[i] <= levels[i-1] && levels[i] < levels[i+1]) ex.push({ t: times[i], type: "low",  level: levels[i] });
+  }
+  return ex;
+}
+function tideStateAt(extremes, t) {
+  let prev = null, next = null;
+  for (const e of extremes) { if (e.t <= t) prev = e; else { next = e; break; } }
+  if (!prev || !next) return null;
+  const frac = (t - prev.t) / (next.t - prev.t);
+  const rising = prev.type === "low";
+  const hoursSince = (t - prev.t) / 3600000;
+  const rate = Math.sin(Math.PI * Math.min(Math.max(frac, 0), 1)); // 0 at slack, 1 mid-tide
+  return { rising, hoursSinceLow: rising ? hoursSince : null, hoursSinceHigh: rising ? null : hoursSince, rate, prev, next };
+}
+
+// --- Effective sea state at a spot for one forecast hour ---
+function effectiveSea(spot, hour) {
+  const swellDirSector = dirToSector(hour.swellDir);
+  const windSector = dirToSector(hour.windDir);
+  const sh = spot.exposure.shelter;
+  const swellBlocked = spot.exposure.shelteredFrom.includes(swellDirSector);
+  const swellEff = hour.swellH * (swellBlocked ? (1 - sh) : 1);
+  const windBlocked = spot.exposure.shelteredFrom.includes(windSector);
+  const fetchFactor = Math.min(1, (spot.exposure.fetchKm || 20) / 40);
+  let chop = Math.max(0, (hour.windKn - 6) * 0.05) * fetchFactor;
+  if (windBlocked) chop *= (1 - sh);
+  const wave = Math.sqrt(swellEff * swellEff + chop * chop);
+  return { wave, swellEff, chop, windKn: hour.windKn, windSector, swellDirSector };
+}
+
+// --- Score one spot for one species on one day ---
+// hours: array of {t: Date, windKn, windDir, swellH, swellDir, swellPeriod}
+function scoreSpot(spot, speciesKey, hours, extremes, sun, comfort, launches, dayOffset) {
+  const sp = spot.species[speciesKey];
+  if (!sp) return null;
+  const month = hours[Math.floor(hours.length / 2)].t.getMonth() + 1;
+  if (Array.isArray(sp.months) && !sp.months.includes(month)) return null;
+
+  const grade = (QUALITY[spot.id] || {})[speciesKey] || "C";
+  // closest viable launch for this spot
+  let route = null, launch = null;
+  for (const Lid of launches) {
+    const r = spot.routes[Lid];
+    if (!r) continue;
+    if (!route || r.min < route.min) { route = r; launch = Lid; }
+  }
+  if (!route) return null;
+  const limitWave = Math.min(spot.maxWave, comfort.wave * ROUTE_ALLOWANCE[route.exp] / 1.6 * 1.6); // spot limit and comfort
+  const comfortWave = comfort.wave * (ROUTE_ALLOWANCE[route.exp] / 1.6);
+  const hardWave = Math.min(spot.maxWave, comfortWave * 1.6);
+  const hardWind = Math.min(spot.maxWindKn, comfort.wind * 1.15);
+
+  // score each daylight-ish hour
+  const scored = [];
+  for (const h of hours) {
+    const hh = h.t.getHours();
+    if (hh < 5 || hh > 20) continue;
+    const sea = effectiveSea(spot, h);
+    const tide = tideStateAt(extremes, h.t.valueOf());
+    if (!tide) continue;
+
+    // hard gate per hour
+    const safe = sea.wave <= hardWave && h.windKn <= hardWind;
+
+    let s = 0;
+    // tide preference
+    if (sp.tide === "any") s += W.tideMoving * 0.6;
+    else if (sp.tide === "moving") s += tide.rate * (W.tideMatch * 0.8);
+    else if (sp.tide === "incoming" && tide.rising) {
+      s += W.tideMoving * tide.rate;
+      if (sp.tideHours) {
+        const [a, b] = sp.tideHours;
+        if (tide.hoursSinceLow >= a && tide.hoursSinceLow <= b) s += W.tideMatch;
+      } else s += W.tideMatch * 0.7;
+    }
+    else if (sp.tide === "outgoing" && !tide.rising) {
+      s += W.tideMoving * tide.rate;
+      if (sp.tideHours) {
+        const [a, b] = sp.tideHours;
+        if (tide.hoursSinceHigh >= a && tide.hoursSinceHigh <= b) s += W.tideMatch;
+      } else s += W.tideMatch * 0.7;
+    }
+    // light windows — never recommend fishing in the dark:
+    // allow from an hour before sunrise to an hour after sunset, no further
+    if (sun) {
+      const sr = sun.sunrise.getTime(), ss = sun.sunset.getTime(), t = h.t.getTime();
+      if (t < sr - 1.25 * 3600000 || t > ss + 1.25 * 3600000) continue;
+      const nearDawn = Math.abs(t - sr) < 2.2 * 3600000;
+      const nearDusk = Math.abs(t - ss) < 2.2 * 3600000;
+      if (sp.window === "dawn" && nearDawn) s += W.dawnDusk;
+      if (sp.window === "dusk" && nearDusk) s += W.dawnDusk;
+      if (sp.window === "dawnDusk" && (nearDawn || nearDusk)) s += W.dawnDusk;
+      if (sp.window === "day" && t > sr && t < ss) s += W.dawnDusk * 0.4;
+    }
+    // sea quality
+    if (h.windKn < 12) s += W.lightWind;
+    if (spot.exposure.shelteredFrom.includes(sea.windSector)) s += W.offshoreWind;
+    if (sea.wave < hardWave * 0.6) s += W.calmSea;
+    if (sea.wave > hardWave * 0.85) s += W.comfortMargin * 0.6;
+    scored.push({ h, s, sea, tide, safe });
+  }
+  if (!scored.length) return null;
+
+  // best contiguous ~3h window of safe hours
+  let best = null;
+  for (let i = 0; i < scored.length; i++) {
+    for (let len = 2; len <= 4; len++) {
+      const slice = scored.slice(i, i + len);
+      if (slice.length < 2) continue;
+      if (!slice.every(x => x.safe)) continue;
+      const avg = slice.reduce((a, x) => a + x.s, 0) / slice.length;
+      if (!best || avg > best.avg) best = { avg, slice };
+    }
+  }
+  if (!best) return { blocked: true, spot, speciesKey };
+
+  const total = best.avg + GRADE_SCORE[grade] - route.min * 0.12 - dayOffset * 2;
+  const wStart = best.slice[0].h.t, wEnd = new Date(best.slice[best.slice.length - 1].h.t.getTime() + 3600000);
+  const midSea = best.slice[Math.floor(best.slice.length / 2)].sea;
+  const midTide = best.slice[Math.floor(best.slice.length / 2)].tide;
+
+  // confidence: margin to limits + forecast lead
+  const seaMargin = 1 - midSea.wave / Math.max(hardWave, 0.1);
+  let conf = "Worth a shot";
+  if (seaMargin > 0.45 && dayOffset === 0 && best.avg > 30) conf = "Solid pick";
+  if (seaMargin < 0.2 || best.avg < 18) conf = "Marginal";
+  if (dayOffset > 0 && conf === "Solid pick") conf = "Solid, weather permitting";
+
+  return { spot, speciesKey, total, window: [wStart, wEnd], sea: midSea, tide: midTide,
+           route, launch, grade, conf, avg: best.avg, blocked: false };
+}
+
+// --- Why-today text: composed from the factors that actually fired ---
+function whyText(r) {
+  const sp = r.spot.species[r.speciesKey];
+  const parts = [];
+  if (sp.note) parts.push(sp.note);
+  const t = r.tide;
+  if (t) {
+    if (sp.tide === "incoming" && t.rising) parts.push(`The tide floods through this window${sp.tideHours ? ` (${Math.round(t.hoursSinceLow)}h after low at its best)` : ""}.`);
+    else if (sp.tide === "outgoing" && !t.rising) parts.push(`The ebb runs through this window, which is when this spot works.`);
+    else if (sp.tide === "moving") parts.push(`Mid-tide flow peaks inside this window — moving water is what matters here.`);
+  }
+  const sea = r.sea;
+  const seaWord = (w) => w < 0.3 ? "near-flat water" : `~${w.toFixed(1)}m`;
+  if (r.spot.exposure.shelteredFrom.includes(sea.windSector)) {
+    parts.push(`The ${sea.windSector} wind puts this water in the lee (${seaWord(sea.wave)} expected at the spot).`);
+  } else if (sea.wave < 1.0) {
+    parts.push(`Sea state should be comfortable (${seaWord(sea.wave)}).`);
+  } else {
+    parts.push(`Expect ~${sea.wave.toFixed(1)}m at the spot — within limits, but keep an eye on it.`);
+  }
+  return parts.slice(0, 3).join(" ");
+}
+
+// --- Day headline from what survived the gate ---
+function headline(results, allBlocked, dayLabel, speciesLabel) {
+  if (!results.length) {
+    if (allBlocked > 0) return `Rough ${dayLabel} — no honest options. Sit it out.`;
+    return speciesLabel ? `${speciesLabel} are quiet this time of year — try Anything` : `Out of season for that target — try Anything`;
+  }
+  if (results[0].conf === "Marginal") return `Marginal ${dayLabel} — one honest option, or sit it out`;
+  const sides = new Set(results.slice(0, 6).map(r => r.spot.side));
+  if (sides.size >= 3) return `Glamour ${dayLabel} — most of the island is an option`;
+  if (sides.has("east") && !sides.has("west")) return `Rare one — fish the east side ${dayLabel}`;
+  if (sides.has("west") || sides.has("north")) {
+    if (results[0].conf === "Marginal") return `Marginal ${dayLabel} — sheltered water only`;
+    return `Fish the ${[...sides][0] === "north" ? "north-west" : "west"} side ${dayLabel}`;
+  }
+  if (sides.has("south")) return `The southern end is the call ${dayLabel}`;
+  return `Options are limited ${dayLabel} — pick carefully`;
+}
+
+// --- Top-level: rank for a day + species selection ---
+function recommend(spots, hoursBySide, extremes, sun, opts) {
+  const comfort = COMFORT[opts.comfort] || COMFORT.typical;
+  const wanted = opts.species === "anything"
+    ? ["snapper", "kingfish", "hapuku", "trevally", "gamefish"]
+    : [opts.species];
+  // which of the user's launches can actually be used today?
+  const launchNotes = [];
+  const viableLaunches = [];
+  for (const Lid of (opts.launches || ["fitzroy"])) {
+    const v = launchViable(Lid, hoursBySide);
+    if (v.ok) viableLaunches.push(Lid); else launchNotes.push(v.why);
+  }
+  const results = [], blocked = [];
+  for (const spot of spots) {
+    const hours = hoursBySide[spot.point] || hoursBySide.west;
+    let bestForSpot = null;
+    for (const sk of wanted) {
+      const r = scoreSpot(spot, sk, hours, extremes, sun, comfort, viableLaunches, opts.dayOffset);
+      if (!r) continue;
+      if (r.blocked) { blocked.push(r); continue; }
+      if (!bestForSpot || r.total > bestForSpot.total) bestForSpot = r;
+    }
+    if (bestForSpot) results.push(bestForSpot);
+  }
+  results.sort((a, b) => b.total - a.total);
+  // geographic spread: don't return three picks from the same corner
+  const picks = [];
+  for (const r of results) {
+    if (picks.length >= 3) break;
+    if (picks.length && picks.filter(p => p.spot.side === r.spot.side).length >= 2) continue;
+    picks.push(r);
+  }
+  for (const r of results) { if (picks.length >= 3) break; if (!picks.includes(r)) picks.push(r); }
+  const spLabel = opts.species !== "anything" ? (SPECIES_META[opts.species] || {}).label : null;
+  return { picks, all: results, blockedCount: blocked.length,
+           launchNotes, viableLaunches,
+           headline: viableLaunches.length === 0
+             ? `No safe way to launch ${opts.dayOffset === 0 ? "today" : "tomorrow"} from your ramps`
+             : headline(results, blocked.length, opts.dayOffset === 0 ? "today" : "tomorrow", spLabel) };
+}
+
+// ============================================================
+// FORECAST LAYER — Open-Meteo (free, no key) with an honest
+// fallback: if live data can't be fetched, the app runs on a
+// clearly-labelled sample day and says so.
+// ============================================================
+
+const POINT_ORDER = ["west", "east", "north", "south"];
+
+function apiUrls() {
+  const lats = POINT_ORDER.map(k => SAMPLE_POINTS[k].lat).join(",");
+  const lons = POINT_ORDER.map(k => SAMPLE_POINTS[k].lon).join(",");
+  const tz = "Pacific%2FAuckland";
+  return {
+    marine: `https://marine-api.open-meteo.com/v1/marine?latitude=${lats}&longitude=${lons}` +
+      `&hourly=wave_height,wave_direction,swell_wave_height,swell_wave_direction,swell_wave_period,sea_level_height_msl` +
+      `&timezone=${tz}&forecast_days=3`,
+    wind: `https://api.open-meteo.com/v1/forecast?latitude=${lats}&longitude=${lons}` +
+      `&hourly=wind_speed_10m,wind_direction_10m,wind_gusts_10m&wind_speed_unit=kn&timezone=${tz}&forecast_days=3`,
+  };
+}
+
+function parseHourly(marine, wind) {
+  // both are arrays (multi-location) or single objects
+  const mArr = Array.isArray(marine) ? marine : [marine];
+  const wArr = Array.isArray(wind) ? wind : [wind];
+  const bySide = {};
+  POINT_ORDER.forEach((side, i) => {
+    const m = mArr[i]?.hourly, w = wArr[i]?.hourly;
+    if (!m || !w) return;
+    const hours = m.time.map((t, j) => ({
+      t: new Date(t),
+      swellH: m.swell_wave_height?.[j] ?? m.wave_height?.[j] ?? 0,
+      swellDir: m.swell_wave_direction?.[j] ?? m.wave_direction?.[j] ?? 0,
+      swellPeriod: m.swell_wave_period?.[j] ?? 8,
+      waveH: m.wave_height?.[j] ?? 0,
+      windKn: w.wind_speed_10m?.[j] ?? 0,
+      windDir: w.wind_direction_10m?.[j] ?? 0,
+      gustKn: w.wind_gusts_10m?.[j] ?? 0,
+      seaLevel: m.sea_level_height_msl?.[j] ?? null,
+    }));
+    bySide[side] = hours;
+  });
+  return bySide;
+}
+
+async function fetchLive() {
+  const { marine, wind } = apiUrls();
+  const [mRes, wRes] = await Promise.all([
+    fetch(marine, { signal: AbortSignal.timeout(12000) }),
+    fetch(wind, { signal: AbortSignal.timeout(12000) }),
+  ]);
+  if (!mRes.ok || !wRes.ok) throw new Error("forecast fetch failed");
+  const bySide = parseHourly(await mRes.json(), await wRes.json());
+  if (!bySide.west || !bySide.west.some(h => h.seaLevel !== null)) throw new Error("no sea level data");
+  return { bySide, mode: "live", fetched: new Date() };
+}
+
+// --- Sample day: deterministic, plausible late-winter pattern ---
+// Clearly labelled in the UI. Exists so the app demonstrates its
+// reasoning end-to-end even with no network (or inside a preview).
+function demoData() {
+  const now = new Date();
+  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0);
+  const mk = (side) => {
+    const hours = [];
+    for (let i = 0; i < 72; i++) {
+      const t = new Date(start.getTime() + i * 3600000);
+      const day = i / 24;
+      // SW breeze 10-18kn easing on day 2; easterly swell 2m decaying
+      const windKn = side === "east" ? 10 + 4 * Math.sin(i / 5) :
+        14 + 4 * Math.sin(i / 6) - day * 2.5;
+      const windDir = 215 + 15 * Math.sin(i / 9);
+      const eSwell = Math.max(0.4, 2.1 - day * 0.5 + 0.2 * Math.sin(i / 7));
+      const wChop = Math.max(0.3, 0.8 + 0.2 * Math.sin(i / 5) - day * 0.15);
+      const swellH = side === "east" ? eSwell : side === "north" ? eSwell * 0.55 : side === "south" ? eSwell * 0.5 + 0.2 : wChop;
+      const swellDir = side === "west" ? 225 : 80;
+      // semidiurnal tide, ~12.42h, anchored so low tide sits mid-morning today
+      const phase = ((t.getTime() / 3600000) % 12.42) / 12.42 * 2 * Math.PI;
+      const seaLevel = 1.4 * Math.sin(phase - 2.1);
+      hours.push({ t, swellH: +swellH.toFixed(2), swellDir, swellPeriod: side === "east" ? 11 : 6,
+        waveH: +(swellH + 0.2).toFixed(2), windKn: +Math.max(4, windKn).toFixed(1),
+        windDir, gustKn: +Math.max(6, windKn * 1.3).toFixed(1), seaLevel: +seaLevel.toFixed(2) });
+    }
+    return hours;
+  };
+  const bySide = {}; POINT_ORDER.forEach(s => bySide[s] = mk(s));
+  return { bySide, mode: "sample", fetched: new Date() };
+}
+
+const FC_CACHE_KEY = "aotea-forecast-v1";
+function cacheGet() {
+  try {
+    const raw = localStorage.getItem(FC_CACHE_KEY);
+    if (!raw) return null;
+    const obj = JSON.parse(raw);
+    if (Date.now() - obj.at > 6 * 3600000) return null; // stale after 6h
+    const bySide = {};
+    for (const k of Object.keys(obj.bySide)) bySide[k] = obj.bySide[k].map(h => ({ ...h, t: new Date(h.t) }));
+    return { bySide, mode: "cached", fetched: new Date(obj.at) };
+  } catch { return null; }
+}
+function cachePut(data) {
+  try { localStorage.setItem(FC_CACHE_KEY, JSON.stringify({ at: Date.now(), bySide: data.bySide })); } catch {}
+}
+
+async function getForecast() {
+  try {
+    const live = await fetchLive();
+    cachePut(live);
+    return live;
+  } catch (e) {
+    const cached = cacheGet();
+    if (cached) return cached;
+    return demoData();
+  }
+}
+
+// Slice a full multi-day series to one civil day (local time)
+function dayHours(hours, dayOffset) {
+  const now = new Date();
+  const d0 = new Date(now.getFullYear(), now.getMonth(), now.getDate() + dayOffset, 0, 0, 0);
+  const d1 = new Date(d0.getTime() + 24 * 3600000);
+  return hours.filter(h => h.t >= d0 && h.t < d1);
+}
+
+// ============================================================
+// UI — one screen: the map with the answer already on it.
+// ============================================================
+
+const $ = (sel) => document.querySelector(sel);
+
+const state = {
+  dayOffset: 0,
+  species: "anything",
+  moreOpen: false,
+  forecast: null,
+  result: null,
+  profile: null,
+  detail: null,
+};
+
+const PROFILE_KEY = "aotea-profile-v2";
+let memProfile = null;
+function loadProfile() {
+  try { const raw = localStorage.getItem(PROFILE_KEY); if (raw) return JSON.parse(raw); } catch {}
+  return memProfile;
+}
+function saveProfile(p) {
+  memProfile = p;
+  try { localStorage.setItem(PROFILE_KEY, JSON.stringify(p)); } catch {}
+}
+
+// ---------- compute ----------
+function computeDay() {
+  const fc = state.forecast;
+  const hoursBySide = {};
+  for (const k of Object.keys(fc.bySide)) hoursBySide[k] = dayHours(fc.bySide[k], state.dayOffset);
+  // tide from the full west series (extremes need continuity across midnight)
+  const west = fc.bySide.west;
+  const extremes = tideExtremes(west.map(h => h.t.valueOf()), west.map(h => h.seaLevel ?? 0));
+  const mid = hoursBySide.west[12] || hoursBySide.west[0];
+  const sun = mid ? sunTimes(mid.t, -36.2, 175.4) : null;
+  const p = state.profile;
+  state.result = recommend(SPOTS, hoursBySide, extremes, sun, {
+    species: state.species, launches: p.launches, comfort: p.comfort, dayOffset: state.dayOffset,
+  });
+  state.hoursBySide = hoursBySide;
+}
+
+// ---------- helpers ----------
+const fmtTime = (d) => d.toLocaleTimeString("en-NZ", { hour: "numeric", minute: "2-digit", hour12: true }).replace(" ", "").toLowerCase();
+const fmtDay = (off) => off === 0 ? "today" : "tomorrow";
+
+function conditionsLine() {
+  const hb = state.hoursBySide;
+  const at9 = (side) => (hb[side] || []).find(h => h.t.getHours() === 9) || (hb[side] || [])[0];
+  const w = at9("west"), e = at9("east");
+  if (!w || !e) return "";
+  return `${dirToSector(w.windDir)} ${Math.round(w.windKn)}kn · west side ~${w.swellH.toFixed(1)}m · east swell ${e.swellH.toFixed(1)}m`;
+}
+
+function modeBadge() {
+  const m = state.forecast.mode;
+  if (m === "live") return `<span class="badge live">live · ${fmtTime(state.forecast.fetched)}</span>`;
+  if (m === "cached") return `<span class="badge cached">offline · cached ${fmtTime(state.forecast.fetched)}</span>`;
+  return `<span class="badge sample">sample day — live forecast unavailable here</span>`;
+}
+
+// ---------- map ----------
+function renderMap() {
+  const picks = state.result.picks;
+  const pickIds = picks.map(p => p.spot.id);
+  const viableIds = state.result.all.map(r => r.spot.id);
+  let grid = "";
+  for (let lon = 175.0; lon <= 175.7; lon += 0.1) {
+    const [x1, y1] = project(MAP_BOUNDS.latN, lon), [x2, y2] = project(MAP_BOUNDS.latS, lon);
+    grid += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" class="graticule"/>`;
+  }
+  for (let lat = -36.4; lat <= -35.9; lat += 0.1) {
+    const [x1, y1] = project(lat, MAP_BOUNDS.lonW), [x2, y2] = project(lat, MAP_BOUNDS.lonE);
+    grid += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" class="graticule"/>`;
+  }
+  let land = `<path d="${smoothPath(COAST_MAIN)}" class="land main"/>`;
+  for (const isl of COAST_ISLANDS) land += `<path d="${smoothPath(isl.ring)}" class="land"/>`;
+
+  let zones = "";
+  for (const z of PROTECTED_ZONES) {
+    const [x, y] = project(z.lat, z.lon);
+    const r = z.rKm * 1000 / 111320 / ((MAP_BOUNDS.latN - MAP_BOUNDS.latS)) * MAP_H;
+    zones += `<circle cx="${x}" cy="${y}" r="${r.toFixed(0)}" class="zone ${z.kind}"/>` +
+      `<text x="${x}" y="${y + r + 16}" class="lbl zone-lbl" text-anchor="middle">${z.kind === "hpa" ? "no fishing" : "no bottom contact"}</text>`;
+  }
+
+  let labels = "";
+  for (const L of MAP_LABELS) {
+    const [x, y] = project(L.lat, L.lon);
+    labels += `<text x="${x}" y="${y}" class="lbl ${L.cls}" text-anchor="${L.anchor}">${L.text}</text>`;
+  }
+
+  let home = "";
+  const topLaunch = picks[0]?.launch;
+  for (const Lid of state.profile.launches) {
+    const L = LAUNCHES[Lid];
+    const [hx, hy] = project(L.lat, L.lon);
+    const usable = state.result.viableLaunches.includes(Lid);
+    home += `<g class="home ${usable ? "" : "out"} ${Lid === topLaunch ? "top" : ""}" transform="translate(${hx},${hy})">
+      <circle r="7"/><path d="M -4 1 L 0 -4 L 4 1 Z M -5 3 Q 0 6 5 3"/>${usable ? "" : `<line x1="-8" y1="-8" x2="8" y2="8"/>`}</g>`;
+  }
+
+  let marks = "";
+  for (const spot of SPOTS) {
+    const [x, y] = project(spot.lat, spot.lon);
+    const pi = pickIds.indexOf(spot.id);
+    if (pi >= 0) {
+      marks += `<g class="pick pick-${pi + 1}" data-spot="${spot.id}" transform="translate(${x},${y})">
+        <circle class="halo" r="26"/><circle class="core" r="15"/>
+        <text y="5" text-anchor="middle">${pi + 1}</text></g>`;
+    } else if (viableIds.includes(spot.id)) {
+      marks += `<circle cx="${x}" cy="${y}" r="5" class="dot viable" data-spot="${spot.id}"/>`;
+    } else {
+      marks += `<circle cx="${x}" cy="${y}" r="3.5" class="dot blocked"/>`;
+    }
+  }
+
+  $("#map").innerHTML = `<svg viewBox="0 0 ${MAP_W} ${Math.round(MAP_H)}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Chart of Great Barrier Island with recommended fishing areas">
+    <defs>
+      <pattern id="hatch" width="8" height="8" patternTransform="rotate(45)" patternUnits="userSpaceOnUse">
+        <line x1="0" y1="0" x2="0" y2="8" class="hatchline"/>
+      </pattern>
+    </defs>
+    <rect x="0" y="0" width="${MAP_W}" height="${Math.round(MAP_H)}" class="water"/>
+    ${grid}${zones}${land}${labels}${home}${marks}
+  </svg>`;
+
+  document.querySelectorAll("[data-spot]").forEach(el => {
+    el.addEventListener("click", () => openDetail(el.getAttribute("data-spot")));
+  });
+}
+
+// ---------- cards ----------
+function renderSheet() {
+  const { picks, headline, launchNotes } = state.result;
+  $("#headline").textContent = headline;
+  const notes = (launchNotes || []).map(n => `<span class="launchnote">${n}</span>`).join("");
+  $("#conditions").innerHTML = `${conditionsLine()} ${modeBadge()}${notes}`;
+  if (!picks.length) {
+    let msg;
+    if (!state.result.viableLaunches.length) {
+      msg = `None of your selected launches is usable ${fmtDay(state.dayOffset)} — ${(launchNotes || []).join("; ").toLowerCase()}. If the boat can get to Port Fitzroy, add it in settings — otherwise this is a day ashore.`;
+    } else if (state.result.blockedCount > 0) {
+      msg = `You can launch, but no fishing area passes the safety gate ${fmtDay(state.dayOffset)} within your comfort settings. The forecast, not the app, is the problem — check tomorrow or enjoy a day ashore.`;
+    } else {
+      msg = `Nothing worth targeting for that species right now — it's a seasonal thing, not a weather thing. Anything or Snapper will give you today's honest best.`;
+    }
+    $("#sheet").innerHTML = `<div class="card empty"><p>${msg}</p></div>`;
+    return;
+  }
+  const top = picks[0];
+  const runners = picks.slice(1).map((r, i) =>
+    `<button class="runner" data-open="${r.spot.id}"><b>${i + 2}</b> ${SPECIES_META[r.speciesKey].label} — ${r.spot.name}</button>`).join("");
+  $("#sheet").innerHTML = `
+    <div class="card top" data-open="${top.spot.id}">
+      <div class="go">Go here ${fmtDay(state.dayOffset)}</div>
+      <h2>${top.spot.name}</h2>
+      <div class="row"><span class="k">Target</span><span>${SPECIES_META[top.speciesKey].label}</span></div>
+      <div class="row"><span class="k">Window</span><span>${fmtTime(top.window[0])} – ${fmtTime(top.window[1])}</span></div>
+      <div class="row"><span class="k">Launch</span><span>${LAUNCHES[top.launch].name} · ~${top.route.min} min run</span></div>
+      <div class="conf ${top.conf.startsWith("Solid") ? "good" : top.conf === "Marginal" ? "warn" : ""}">${top.conf}</div>
+      <div class="tapmore">Tap for the full plan →</div>
+    </div>
+    <div class="runners">${runners}</div>`;
+  document.querySelectorAll("[data-open]").forEach(el =>
+    el.addEventListener("click", () => openDetail(el.getAttribute("data-open"))));
+}
+
+function openDetail(spotId) {
+  const r = state.result.picks.find(p => p.spot.id === spotId) ||
+            state.result.all.find(p => p.spot.id === spotId);
+  if (!r) return;
+  const sp = r.spot.species[r.speciesKey];
+  const spaNote = r.spot.spa ? `<div class="spa">Seafloor Protection Area: drift with lures/lines — no anchoring on reef, no bottom-contact gear.</div>` : "";
+  $("#detail").innerHTML = `
+    <div class="detail-inner">
+      <button id="closeDetail" aria-label="Close">×</button>
+      <div class="go">${fmtDay(state.dayOffset).toUpperCase()}</div>
+      <h2>${r.spot.name}</h2>
+      <p class="structure">${r.spot.structure}</p>
+      <dl>
+        <dt>Target</dt><dd>${SPECIES_META[r.speciesKey].label}</dd>
+        <dt>Best window</dt><dd>${fmtTime(r.window[0])} – ${fmtTime(r.window[1])}</dd>
+        <dt>In the water</dt><dd>${sp.depthNote || r.spot.depth}</dd>
+        <dt>Method</dt><dd>${(sp.methods || []).join(" · ")}</dd>
+        <dt>Launch</dt><dd>${LAUNCHES[r.launch].name} · ~${r.route.min} min run</dd>
+        <dt>On the water</dt><dd>${r.sea.wave < 0.3 ? "near-flat water" : `expect ~${r.sea.wave.toFixed(1)}m`} and ${Math.round(r.sea.windKn)}kn ${r.sea.windSector} in the window</dd>
+      </dl>
+      <div class="why"><b>Why ${fmtDay(state.dayOffset)}:</b> ${whyText(r)}</div>
+      ${spaNote}
+      <div class="conf ${r.conf.startsWith("Solid") ? "good" : r.conf === "Marginal" ? "warn" : ""}">${r.conf}</div>
+      <p class="fine">${r.spot.exposure.note}</p>
+    </div>`;
+  $("#detail").classList.add("open");
+  $("#closeDetail").addEventListener("click", () => $("#detail").classList.remove("open"));
+}
+
+// ---------- chips ----------
+function renderChips() {
+  const days = [["Today", 0], ["Tomorrow", 1]].map(([l, v]) =>
+    `<button class="chip ${state.dayOffset === v ? "on" : ""}" data-day="${v}">${l}</button>`).join("");
+  const base = [["anything", "Anything"], ["snapper", "Snapper"], ["kingfish", "Kingfish"]];
+  const more = [["hapuku", "Hāpuku"], ["trevally", "Trevally"], ["gamefish", "Gamefish"]];
+  const showMore = state.moreOpen || more.some(([k]) => k === state.species);
+  const speciesChips = [...base, ...(showMore ? more : [])].map(([k, l]) =>
+    `<button class="chip ${state.species === k ? "on" : ""}" data-sp="${k}">${l}</button>`).join("") +
+    (showMore ? "" : `<button class="chip ghost" id="moreChip">More…</button>`);
+  $("#chips").innerHTML = `<div class="chiprow">${days}</div><div class="chiprow">${speciesChips}</div>`;
+  document.querySelectorAll("[data-day]").forEach(el => el.addEventListener("click", () => {
+    state.dayOffset = +el.getAttribute("data-day"); refresh();
+  }));
+  document.querySelectorAll("[data-sp]").forEach(el => el.addEventListener("click", () => {
+    state.species = el.getAttribute("data-sp"); refresh();
+  }));
+  const mc = $("#moreChip");
+  if (mc) mc.addEventListener("click", () => { state.moreOpen = true; renderChips(); });
+}
+
+// ---------- setup ----------
+function renderSetup(firstRun) {
+  const p = state.profile || { launches: ["medlands", "blindbay", "fitzroy"], comfort: "typical" };
+  const opt = (name, val, label, desc) => `
+    <label class="opt ${p[name] === val ? "on" : ""}">
+      <input type="radio" name="${name}" value="${val}" ${p[name] === val ? "checked" : ""}>
+      <b>${label}</b><span>${desc}</span></label>`;
+  const lopt = (val, label, desc) => `
+    <label class="opt ${p.launches.includes(val) ? "on" : ""}">
+      <input type="checkbox" name="launches" value="${val}" ${p.launches.includes(val) ? "checked" : ""}>
+      <b>${label}</b><span>${desc}</span></label>`;
+  $("#setup").innerHTML = `
+    <div class="setup-inner">
+      <h2>${firstRun ? "Sixty seconds, once." : "Settings"}</h2>
+      <h3>Which launches are options? <small>(the app picks the right one each day)</small></h3>
+      <div class="opts">
+        ${lopt("medlands", "Medlands Beach", "east coast surf launch — only offered when the east lies down")}
+        ${lopt("blindbay", "Blind Bay (Okupu)", "west side — fine in easterlies, sloppy in a fresh SW")}
+        ${lopt("fitzroy", "Port Fitzroy", "all-weather sheltered harbour")}
+      </div>
+      <h3>Weather comfort?</h3>
+      <div class="opts">
+        ${opt("comfort", "sheltered", "Sheltered water", "calm days & lee shores")}
+        ${opt("comfort", "typical", "Typical day out", "up to ~1.5m & 20kn")}
+        ${opt("comfort", "hardened", "Hardened", "the 605 can take more than most crews want to")}
+      </div>
+      <button id="saveSetup" class="primary">${firstRun ? "Show me where to fish" : "Save"}</button>
+      <p class="fine">Range isn't asked — the whole island is within an Extreme 605's legs. Advice, not gospel: this app reasons from forecasts and local knowledge, and it is not a navigation or safety tool. The skipper's judgement always wins.</p>
+    </div>`;
+  $("#setup").classList.add("open");
+  document.querySelectorAll(".opt input").forEach(inp => inp.addEventListener("change", () => {
+    if (inp.type === "radio") {
+      document.querySelectorAll(`.opt input[name="${inp.name}"]`).forEach(i => i.closest(".opt").classList.toggle("on", i.checked));
+    } else {
+      inp.closest(".opt").classList.toggle("on", inp.checked);
+    }
+  }));
+  $("#saveSetup").addEventListener("click", () => {
+    const val = (n) => document.querySelector(`input[name="${n}"]:checked`)?.value;
+    let launches = [...document.querySelectorAll('input[name="launches"]:checked')].map(i => i.value);
+    if (!launches.length) launches = ["fitzroy"];
+    state.profile = { launches, comfort: val("comfort") || "typical" };
+    saveProfile(state.profile);
+    $("#setup").classList.remove("open");
+    refresh();
+  });
+}
+
+// ---------- boot ----------
+function refresh() {
+  computeDay();
+  renderChips();
+  renderMap();
+  renderSheet();
+}
+
+async function boot() {
+  $("#gear").addEventListener("click", () => renderSetup(false));
+  state.profile = loadProfile();
+  state.forecast = await getForecast();
+  if (!state.profile) {
+    // sensible default so the map renders behind the setup sheet
+    state.profile = { launches: ["medlands", "blindbay", "fitzroy"], comfort: "typical" };
+    computeDay(); renderChips(); renderMap();
+    renderSetup(true);
+  } else {
+    refresh();
+  }
+}
+document.addEventListener("DOMContentLoaded", boot);
+
+if ("serviceWorker" in navigator && location.protocol === "https:") {
+  navigator.serviceWorker.register("sw.js").catch(() => {});
+}
+</script>
+</body>
+</html>

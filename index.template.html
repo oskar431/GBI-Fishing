@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#081418">
+<meta name="description" content="Where should I fish today around Great Barrier Island? One answer, reasoned from real conditions.">
+<title>Aotea — Where should I fish?</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/*__CSS__*/
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="brand"><span>Aotea · Where should I fish?</span><button id="gear" aria-label="Settings">⚙</button></div>
+    <h1 id="headline" style="font-size:1.45rem;margin:0.45rem 0 0.25rem;">Reading the water…</h1>
+    <div id="conditions"></div>
+  </header>
+  <div id="chips"></div>
+  <div id="map"></div>
+  <div id="sheet"></div>
+  <footer>Forecasts: Open-Meteo (wind, swell, modelled tide) · Recommendations reason from encoded local knowledge + live conditions · Protected-zone boundaries indicative — check DOC · Not a navigation or safety tool.</footer>
+  <div id="detail"></div>
+  <div id="setup"></div>
+</div>
+<script>
+/*__DATA__*/
+/*__MAP__*/
+/*__ENGINE__*/
+/*__FORECAST__*/
+/*__UI__*/
+if ("serviceWorker" in navigator && location.protocol === "https:") {
+  navigator.serviceWorker.register("sw.js").catch(() => {});
+}
+</script>
+</body>
+</html>
